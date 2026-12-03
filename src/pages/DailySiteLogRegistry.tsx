@@ -8,6 +8,7 @@ import { DailySiteLog, DailySiteLogStatus } from "@/types";
 import { writeAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
 import { toast } from "react-hot-toast";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 import {
   BookOpen,
   Plus,
@@ -224,6 +225,11 @@ export const DailySiteLogRegistry: React.FC = () => {
         </div>
 
         <div className="flex items-center space-x-2">
+          <ExcelExportButton
+            fileName={`${activeProject?.name || "Project"}-Daily-Site-Logs`}
+            sheetName="Daily Site Logs"
+            rows={filteredLogs}
+          />
           {canCreate && (
             <Link
               to="/project/daily-logs/create"

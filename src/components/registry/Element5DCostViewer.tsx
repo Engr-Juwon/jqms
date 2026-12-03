@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { toast } from "react-hot-toast";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 interface Element5DCostViewerProps {
   elements: StructuralElement[];
@@ -277,6 +278,32 @@ export const Element5DCostViewer: React.FC<Element5DCostViewerProps> = ({
               <FileSpreadsheet className="w-3.5 h-3.5" />
               <span>Export BOQ</span>
             </button>
+            <ExcelExportButton
+              fileName={`${activeProject?.name || "Project"}-5D-BOQ`}
+              sheetName="5D BOQ"
+              sheets={[
+                { name: "Cost Summary", rows: [summary] },
+                {
+                  name: "Element Cost Detail",
+                  rows: displayElements.map((element) => {
+                    const cost = calculateElement5DCost(element, rates);
+                    return {
+                      elementName: element.elementName,
+                      elementType: element.elementType,
+                      level:
+                        levelNameMap.get(element.levelId) ||
+                        element.levelName ||
+                        "",
+                      grid: element.grid || element.gridAxis || "",
+                      status: element.status,
+                      concreteGrade: element.concreteGrade || "C30",
+                      ...cost,
+                    };
+                  }),
+                },
+                { name: "Unit Rates", rows: [rates] },
+              ]}
+            />
           </div>
         </div>
 

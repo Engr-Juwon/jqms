@@ -34,6 +34,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { ModuleTabNav } from "@/components/common/ModuleTabNav";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 interface NormalizedPhoto {
   url: string;
@@ -395,6 +396,12 @@ export const SiteCommentsRegistry: React.FC = () => {
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+        <ExcelExportButton
+          fileName={`${activeProject?.name || "Project"}-Site-Observations`}
+          sheetName="Site Observations"
+          rows={filteredReports}
+        />
         {canCreateComment ? (
           <Link
             to="/project/site-comments/create"
@@ -413,6 +420,7 @@ export const SiteCommentsRegistry: React.FC = () => {
             <span>New Site Observation Report</span>
           </button>
         )}
+        </div>
       </div>
 
       {/* Module Navigation Tabs */}

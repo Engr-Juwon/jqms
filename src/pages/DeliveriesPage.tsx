@@ -32,6 +32,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { ModuleTabNav } from "@/components/common/ModuleTabNav";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 interface DeliveryItemInput {
   tempId: string;
@@ -790,6 +791,11 @@ export const DeliveriesPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <ExcelExportButton
+            fileName={`${activeProject?.name || "Project"}-Material-Deliveries`}
+            sheetName="Material Deliveries"
+            rows={filtered}
+          />
           <button
             onClick={handleExportCSV}
             className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-200 text-xs font-bold transition shadow-sm"

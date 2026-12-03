@@ -29,6 +29,14 @@ import {
 import { mapNCRToPDFData } from "@/pages/NCRDetail";
 import { renderCompanyBrandCell } from "@/lib/companyHelper";
 import { renderStructuredInspectionHTML } from "@/lib/inspectionTextFormatter";
+import {
+  escapeReportSignatoryHtml,
+  getReportSignatoryDefaults,
+  loadReportSignatoryPersonnelSuggestions,
+  REPORT_SIGNATORY_PRINT_STYLES,
+  renderReportSignatoryPrintControls,
+  REPORT_SIGNATORY_PRINT_SCRIPT,
+} from "@/lib/reportSignatories";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 
@@ -384,6 +392,32 @@ const COMMON_CSS = `
   }
 `;
 
+const getSignatoryTemplateId = (title: string) => {
+  const normalizedTitle = title.toLowerCase();
+  const reportTypes: Array<[string, string[]]> = [
+    ["site-observation", ["site comments"]],
+    ["site-instruction", ["site instruction"]],
+    ["inspection", ["inspection report", "inspection request (ir/wir)"]],
+    ["ncr", ["non-conformance", "ncr"]],
+    ["itp", ["inspection & test plan", "itp matrix"]],
+    ["ptp", ["permit to pour"]],
+    ["rfi", ["technical rfi"]],
+    ["mar", ["material approval request"]],
+    ["mir", ["material inspection report"]],
+    ["concrete", ["cube test", "concrete quality register"]],
+    ["weekly", ["weekly"]],
+    ["daily-log", ["daily site log"]],
+    ["toc", ["element size schedule"]],
+    ["steel", ["steel rebar test"]],
+    ["bar-cutting", ["bar cutting"]],
+    ["delivery", ["material delivery"]],
+    ["punch-list", ["punch list", "snag report"]],
+  ];
+  return reportTypes.find(([, matches]) =>
+    matches.some((match) => normalizedTitle.includes(match)),
+  )?.[0];
+};
+
 export function openPrintWindow(
   title: string,
   htmlBody: string,
@@ -395,6 +429,10 @@ export function openPrintWindow(
     return;
   }
 
+  const signatoryTemplateId = getSignatoryTemplateId(title);
+  const signatoryControls = signatoryTemplateId
+    ? renderReportSignatoryPrintControls(signatoryTemplateId)
+    : "";
   const fullHTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -404,9 +442,11 @@ export function openPrintWindow(
   <style>
     ${COMMON_CSS}
     ${customCss}
+    ${REPORT_SIGNATORY_PRINT_STYLES}
   </style>
 </head>
 <body>
+  ${signatoryControls}
   <div class="page-container">
     ${htmlBody}
   </div>
@@ -436,11 +476,13 @@ export function openPrintWindow(
       }, 400);
     }
 
-    if (document.readyState === 'complete') {
-      waitForImagesAndPrint();
-    } else {
-      window.addEventListener('load', waitForImagesAndPrint);
-    }
+    ${signatoryControls ? REPORT_SIGNATORY_PRINT_SCRIPT : `
+      if (document.readyState === 'complete') {
+        waitForImagesAndPrint();
+      } else {
+        window.addEventListener('load', waitForImagesAndPrint);
+      }
+    `}
   </script>
 </body>
 </html>`;
@@ -448,6 +490,9 @@ export function openPrintWindow(
   printWindow.document.open();
   printWindow.document.write(fullHTML);
   printWindow.document.close();
+  if (signatoryControls) {
+    void loadReportSignatoryPersonnelSuggestions(printWindow);
+  }
 }
 
 const formatDate = (dateVal?: string | number | Date | null) => {
@@ -805,11 +850,6 @@ export function generatePermitToPourPrint(
         <span>PTP Ref: ${data.permitNumber}</span>
       </div>
 
-      <script>
-        window.onload = () => {
-          window.print();
-        };
-      </script>
     </body>
     </html>
   `;
@@ -1454,6 +1494,29 @@ export function generateSiteCommentsPDF(
     report.reportNumber ||
     generateUniversalName(matchedProject?.code || storeProject?.code, "COM");
 
+  const configuredSignatories = (
+    company.settings?.reportSignatoryDefaults?.["site-observation"] ??
+    getReportSignatoryDefaults("site-observation")
+  ).filter(
+    (assignment) =>
+      typeof assignment?.role === "string" &&
+      typeof assignment?.name === "string" &&
+      assignment.role.trim() !== "" &&
+      assignment.name.trim() !== "",
+  );
+  const hasConfiguredSignatories = configuredSignatories.length > 0;
+  const inspectedByName = hasConfiguredSignatories
+    ? configuredSignatories[0]?.name?.trim() || "________________"
+    : report.raisedByName || "QA/QC Engineer";
+  const acknowledgedByName = hasConfiguredSignatories
+    ? configuredSignatories[1]?.name?.trim() || "________________"
+    : "______________________________________";
+  const inspectedByRole =
+    configuredSignatories[0]?.role?.trim() || "INSPECTED BY (QA/QC LEAD)";
+  const acknowledgedByRole =
+    configuredSignatories[1]?.role?.trim() ||
+    "ACKNOWLEDGED BY (SITE ENGINEER/ CONSTRUCTION MANAGER)";
+
   const observations = report.observations || [];
   const openObs = observations.filter(
     (o) =>
@@ -1600,8 +1663,8 @@ export function generateSiteCommentsPDF(
       <table class="signoff-table">
         <tr>
           <td style="width: 50%;">
-            <div class="sig-role-header"><span>INSPECTED BY (QA/QC LEAD)</span><span class="sig-required-tag">REQUIRED</span></div>
-            <div style="font-size: 8px; color: #334155;">Name: <strong>${report.raisedByName || "QA/QC Engineer"}</strong></div>
+            <div class="sig-role-header"><span data-report-signatory-role="0">${escapeReportSignatoryHtml(inspectedByRole)}</span><span class="sig-required-tag">REQUIRED</span></div>
+            <div style="font-size: 8px; color: #334155;">Name: <strong data-report-signatory-name="0">${escapeReportSignatoryHtml(inspectedByName)}</strong></div>
             <div class="sig-line"></div>
             <div style="display: flex; justify-content: space-between; font-size: 7.5px; color: #64748b; margin-top: 3px;">
               <span>Sign: ______________________________________</span>
@@ -1609,8 +1672,8 @@ export function generateSiteCommentsPDF(
             </div>
           </td>
           <td style="width: 50%;">
-            <div class="sig-role-header"><span>ACKNOWLEDGED BY (SITE ENGINEER/ CONSTRUCTION MANAGER)</span><span class="sig-required-tag">REQUIRED</span></div>
-            <div style="font-size: 8px; color: #334155;">Name: <strong>______________________________________</strong></div>
+            <div class="sig-role-header"><span data-report-signatory-role="1">${escapeReportSignatoryHtml(acknowledgedByRole)}</span><span class="sig-required-tag">REQUIRED</span></div>
+            <div style="font-size: 8px; color: #334155;">Name: <strong data-report-signatory-name="1">${escapeReportSignatoryHtml(acknowledgedByName)}</strong></div>
             <div class="sig-line"></div>
             <div style="display: flex; justify-content: space-between; font-size: 7.5px; color: #64748b; margin-top: 3px;">
               <span>Sign: ______________________________________</span>

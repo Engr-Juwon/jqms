@@ -9,6 +9,7 @@ import {
   generatePermitToPourPrint,
   StakeholderSignoff,
 } from "@/lib/pdfGenerators";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 import { PermitToPour } from "@/types";
 import { hasPermission } from "@/lib/rbac";
 import {
@@ -379,15 +380,22 @@ export const PermitToPourDetail: React.FC = () => {
           <span>Print PTP</span>
         </button>
 
-        <button
-          onClick={() =>
-            generatePermitToPourPDF(ptp, activeProject || {}, company || {})
-          }
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-sm transition"
-        >
-          <FileDown className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-          <span>Export PTP Certificate</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ExcelExportButton
+            fileName={`PTP-${ptp.ptpNumber}`}
+            sheetName="Permit to Pour"
+            rows={[ptp]}
+          />
+          <button
+            onClick={() =>
+              generatePermitToPourPDF(ptp, activeProject || {}, company || {})
+            }
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-sm transition"
+          >
+            <FileDown className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <span>Export PTP Certificate</span>
+          </button>
+        </div>
       </div>
 
       {/* Pour Identity & Volume Card */}

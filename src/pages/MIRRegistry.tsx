@@ -22,6 +22,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { ModuleTabNav } from "@/components/common/ModuleTabNav";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 export const MIRRegistry: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
@@ -169,6 +170,12 @@ export const MIRRegistry: React.FC = () => {
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+        <ExcelExportButton
+          fileName={`${activeProject?.name || "Project"}-MIR-Register`}
+          sheetName="MIR Register"
+          rows={filtered}
+        />
         <button
           onClick={() => navigate("/project/mir/create")}
           disabled={!canCreateMIR}
@@ -182,6 +189,7 @@ export const MIRRegistry: React.FC = () => {
           <Plus className="w-4 h-4" />
           <span>Issue New MIR</span>
         </button>
+        </div>
       </div>
 
       {/* Module Navigation Tabs */}

@@ -24,6 +24,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { ModuleTabNav } from "@/components/common/ModuleTabNav";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 export const NCRModule: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
@@ -192,6 +193,12 @@ export const NCRModule: React.FC = () => {
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+        <ExcelExportButton
+          fileName={`${activeProject?.name || "Project"}-NCR-Register`}
+          sheetName="NCR Register"
+          rows={filteredNcrs}
+        />
         {canCreateNCR ? (
           <Link
             to="/project/ncrs/create"
@@ -210,6 +217,7 @@ export const NCRModule: React.FC = () => {
             <span>Raise Official NCR</span>
           </button>
         )}
+        </div>
       </div>
 
       {/* Module Navigation Tabs */}

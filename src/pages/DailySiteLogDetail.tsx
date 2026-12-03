@@ -4,6 +4,7 @@ import { useProjectStore } from "@/stores/useProjectStore";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { dbService } from "@/lib/db";
 import { generateDailySiteLogPDF } from "@/lib/pdfGenerators";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 import { DailySiteLog, DailySignOffEntry, UserRole } from "@/types";
 import { writeAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
@@ -298,6 +299,11 @@ export const DailySiteLogDetail: React.FC = () => {
         </div>
 
         <div className="flex items-center space-x-2">
+          <ExcelExportButton
+            fileName={`Daily-Site-Log-${log.logNumber}`}
+            sheetName="Daily Site Log"
+            rows={[log]}
+          />
           <button
             onClick={handlePrint}
             className="inline-flex items-center px-3.5 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg shadow-sm transition-colors"

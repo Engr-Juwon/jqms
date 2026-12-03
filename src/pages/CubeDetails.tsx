@@ -39,6 +39,7 @@ import {
   Check,
 } from "lucide-react";
 import { generateCubeTestPDF } from "@/lib/pdfGenerators";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 import {
   ResponsiveContainer,
   LineChart,
@@ -905,6 +906,11 @@ Proposed Resolution: ${resolutionText}.`;
           </div>
 
           <div className="flex items-center gap-2">
+            <ExcelExportButton
+              fileName={`Concrete-Cube-${cube.sampleId}`}
+              sheetName="Concrete Cube"
+              rows={[cube]}
+            />
             <button
               onClick={() =>
                 generateCubeTestPDF(cube, activeProject || {}, company || {})

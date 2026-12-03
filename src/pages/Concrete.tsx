@@ -41,6 +41,7 @@ import {
   HardHat,
 } from "lucide-react";
 import { ModuleTabNav } from "@/components/common/ModuleTabNav";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 export interface ConcreteTestResultItem {
   age: number;
@@ -565,6 +566,11 @@ export const Concrete: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <ExcelExportButton
+            fileName={`${activeProject?.name || "Project"}-Concrete-Cube-Register`}
+            sheetName="Concrete Cube Register"
+            rows={filtered}
+          />
           <button
             onClick={() => {
               setModalPrintLevel(

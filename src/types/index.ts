@@ -192,6 +192,11 @@ export interface CompanyThemePalette {
 }
 
 // ─── COMPANY ───
+export interface ReportSignatoryAssignment {
+  role: string;
+  name: string;
+}
+
 export interface CompanySettings {
   ncrPrefix?: string;
   rfiPrefix?: string;
@@ -204,6 +209,7 @@ export interface CompanySettings {
   siteInstructionPrefix?: string;
   cubeTestStandard?: "BS EN 12390" | "ASTM C39" | "IS 516" | string;
   rebarStandard?: "BS 4449" | "ASTM A615" | "IS 1786" | string;
+  reportSignatoryDefaults?: Record<string, ReportSignatoryAssignment[]>;
   notifications?: {
     notifyNCR?: boolean;
     notifyInspection?: boolean;

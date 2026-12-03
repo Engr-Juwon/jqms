@@ -33,6 +33,7 @@ import {
   Award,
 } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 export const ITPDetailPage: React.FC = () => {
   const { projectId, id } = useParams<{ projectId: string; id: string }>();
@@ -336,6 +337,11 @@ export const ITPDetailPage: React.FC = () => {
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
+          <ExcelExportButton
+            fileName={`ITP-${plan.itpNumber}`}
+            sheetName="ITP Plan"
+            rows={[plan]}
+          />
           <button
             onClick={() =>
               exportITPPlanPDF(

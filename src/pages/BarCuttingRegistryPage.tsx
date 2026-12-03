@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { canAccessBarCutting } from "@/lib/permissions";
 import { ModuleTabNav } from "@/components/common/ModuleTabNav";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 import { BBSUploadModal } from "@/components/steel/BBSUploadModal";
 import { CreateScheduleModal } from "@/components/steel/CreateScheduleModal";
 import { Pagination } from "@/components/common/Pagination";
@@ -546,6 +547,11 @@ export const BarCuttingRegistryPage: React.FC = () => {
 
         {/* Global CTAs */}
         <div className="flex flex-wrap items-center gap-2.5">
+          <ExcelExportButton
+            fileName={`${activeProject?.name || "Project"}-Bar-Cutting-Schedules`}
+            sheetName="Bar Cutting Schedules"
+            rows={filteredSchedules}
+          />
           <button
             onClick={() => setShowCreateScheduleModal(true)}
             className="px-4 py-2 text-xs font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl shadow-lg shadow-amber-500/20 transition-all cursor-pointer flex items-center gap-1.5"

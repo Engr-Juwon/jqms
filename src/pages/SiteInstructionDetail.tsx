@@ -4,6 +4,7 @@ import { useProjectStore } from "@/stores/useProjectStore";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { dbService } from "@/lib/db";
 import { generateSiteInstructionPDF } from "@/lib/pdfGenerators";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 import { SiteInstruction } from "@/types";
 import { writeAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
@@ -405,6 +406,11 @@ export const SiteInstructionDetail: React.FC = () => {
               </button>
             ))}
 
+          <ExcelExportButton
+            fileName={`Site-Instruction-${si.instructionNumber}`}
+            sheetName="Site Instruction"
+            rows={[si]}
+          />
           <button
             onClick={handleDownloadPDF}
             className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold shadow transition flex items-center gap-2"

@@ -1,5 +1,5 @@
 import React from "react";
-import { CheckSquare, X, Building2, Briefcase, Activity, Trash2, SlidersHorizontal } from "lucide-react";
+import { CheckSquare, X, Building2, Briefcase, Activity, Trash2, SlidersHorizontal, Copy } from "lucide-react";
 
 interface BulkToolbarProps {
   selectedCount: number;
@@ -16,6 +16,7 @@ interface BulkToolbarProps {
   levels: Array<{ id: string; name: string }>;
   packages: Array<{ id: string; name: string }>;
   onDelete: () => void;
+  onReplicate?: () => void;
   onOpenBulkEditModal?: () => void;
 }
 
@@ -46,6 +47,7 @@ export const BulkToolbar: React.FC<BulkToolbarProps> = ({
   levels,
   packages,
   onDelete,
+  onReplicate,
   onOpenBulkEditModal,
 }) => {
   return (
@@ -141,6 +143,17 @@ export const BulkToolbar: React.FC<BulkToolbarProps> = ({
             </button>
           )}
         </div>
+
+        {/* Replicate selected elements */}
+        {onReplicate && (
+          <button
+            onClick={onReplicate}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition shadow-sm"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>Replicate to Levels</span>
+          </button>
+        )}
 
         {/* Multi-Property Bulk Edit */}
         {onOpenBulkEditModal && (

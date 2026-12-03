@@ -6,6 +6,7 @@ import { hasPermission } from '@/lib/rbac';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useProjectStore } from '@/stores/useProjectStore';
 import { generateRFIPDF } from '@/lib/pdfGenerators';
+import { ExcelExportButton } from '@/components/common/ExcelExportButton';
 import { RequestForInformation, RFIApprovalStatus } from '@/types';
 import { UniversalPhotoUploader, PhotoItem } from '@/components/common/UniversalPhotoUploader';
 import {
@@ -160,13 +161,20 @@ export const RFIDetail: React.FC = () => {
           </div>
         </div>
 
-        <button
-          onClick={() => generateRFIPDF(rfi, activeProject || {}, company || {})}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-sm transition"
-        >
-          <FileDown className="w-4 h-4 text-brand-600 dark:text-brand-400" />
-          <span>Export Official RFI PDF</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ExcelExportButton
+            fileName={`RFI-${rfi.rfiNumber}`}
+            sheetName="RFI"
+            rows={[rfi]}
+          />
+          <button
+            onClick={() => generateRFIPDF(rfi, activeProject || {}, company || {})}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-sm transition"
+          >
+            <FileDown className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+            <span>Export Official RFI PDF</span>
+          </button>
+        </div>
       </div>
 
       {/* RFI Inquiry Body */}

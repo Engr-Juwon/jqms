@@ -258,6 +258,10 @@ const DailySiteLogDetail = lazyPage(
   "DailySiteLogDetail",
 );
 const Reporting = lazyPage(() => import("./pages/Reporting"), "Reporting");
+const ReportTemplatesPage = lazyPage(
+  () => import("./pages/ReportTemplatesPage"),
+  "ReportTemplatesPage",
+);
 const CalculatorPage = lazyPage(
   () => import("./pages/Calculator"),
   "CalculatorPage",
@@ -547,6 +551,10 @@ export const App: React.FC = () => {
                 element={<WeeklyReportDetail />}
               />
               <Route path="reporting" element={<Reporting />} />
+              <Route
+                path="report-templates"
+                element={<ReportTemplatesPage />}
+              />
               <Route path="calculators" element={<CalculatorPage />} />
               <Route path="notifications" element={<Notifications />} />
               <Route path="chat" element={<ChatPage />} />
@@ -761,6 +769,10 @@ export const App: React.FC = () => {
                 element={<WeeklyReportDetail />}
               />
               <Route path="reporting" element={<Reporting />} />
+              <Route
+                path="report-templates"
+                element={<ReportTemplatesPage />}
+              />
               <Route path="calculators" element={<CalculatorPage />} />
               <Route path="notifications" element={<Notifications />} />
               <Route path="chat" element={<ChatPage />} />

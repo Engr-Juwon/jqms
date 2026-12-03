@@ -420,7 +420,7 @@ export const InspectionCreate: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col antialiased text-slate-900 dark:text-slate-100 transition-colors">
       <header className="sticky top-0 z-20 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-8 py-4 shadow-sm backdrop-blur-md">
-        <div className="max-w-6xl mx-auto flex items-center justify-between">
+        <div className="max-w-6xl mx-auto flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
             <button
               onClick={() => navigate(-1)}
@@ -450,12 +450,12 @@ export const InspectionCreate: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:gap-3">
             <button
               type="button"
               disabled={isSubmitting}
               onClick={() => navigate(-1)}
-              className="px-4 py-2.5 text-[13px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl transition-all"
+              className="min-h-11 px-4 py-2.5 text-[13px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl transition-all"
             >
               Cancel
             </button>
@@ -470,7 +470,7 @@ export const InspectionCreate: React.FC = () => {
                   ? "You do not have permission to create inspections"
                   : undefined
               }
-              className="bg-[#ea580c] hover:bg-[#c2410c] disabled:bg-orange-300 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-xl text-[13px] font-bold transition-all shadow-sm flex items-center gap-2 tracking-wide cursor-pointer"
+              className="min-h-11 bg-[#ea580c] hover:bg-[#c2410c] disabled:bg-orange-300 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-xl text-[13px] font-bold transition-all shadow-sm flex items-center justify-center gap-2 tracking-wide cursor-pointer"
             >
               {isSubmitting ? (
                 <>
@@ -486,6 +486,25 @@ export const InspectionCreate: React.FC = () => {
       </header>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-8">
+        <nav
+          aria-label="Inspection setup sections"
+          className="mb-5 flex gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900 lg:hidden"
+        >
+          {[
+            ["inspection-protocol", "Trade"],
+            ["inspection-template", "Checklist"],
+            ["inspection-location", "Location"],
+            ["inspection-risk", "Risk & inspector"],
+          ].map(([target, label]) => (
+            <a
+              key={target}
+              href={`#${target}`}
+              className="flex min-h-11 shrink-0 items-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 active:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:active:bg-slate-800"
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
         <form
           id="inspection-form"
           onSubmit={handleSubmit}
@@ -493,7 +512,10 @@ export const InspectionCreate: React.FC = () => {
         >
           <div className="lg:col-span-2 space-y-6">
             {/* Protocol Parameters */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
+            <div
+              id="inspection-protocol"
+              className="scroll-mt-24 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5"
+            >
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-800 pb-3 flex items-center gap-2">
                 <Clipboard size={14} className="text-[#ea580c]" />
                 Trade Discipline & Protocol Parameters
@@ -527,7 +549,10 @@ export const InspectionCreate: React.FC = () => {
             </div>
 
             {/* Master ISO 9001 Checklist Template Selection */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
+            <div
+              id="inspection-template"
+              className="scroll-mt-24 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5"
+            >
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
                   <FileText size={14} className="text-[#ea580c]" />
@@ -732,7 +757,10 @@ export const InspectionCreate: React.FC = () => {
             </div>
 
             {/* Structural Location Placement Context */}
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
+            <div
+              id="inspection-location"
+              className="scroll-mt-24 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5"
+            >
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-800 pb-3 flex items-center gap-2">
                 <Building2 size={14} className="text-slate-500" />
                 Structural Location Placement Context
@@ -778,7 +806,10 @@ export const InspectionCreate: React.FC = () => {
           </div>
 
           <div className="space-y-6">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
+            <div
+              id="inspection-risk"
+              className="scroll-mt-24 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5"
+            >
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-slate-800 pb-3 flex items-center gap-2">
                 <Briefcase size={14} className="text-slate-500" />
                 Operational Risk Profile

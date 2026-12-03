@@ -18,6 +18,7 @@ import {
   HardHat,
 } from "lucide-react";
 import { ModuleTabNav } from "@/components/common/ModuleTabNav";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 export const SteelPage: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
@@ -137,6 +138,12 @@ export const SteelPage: React.FC = () => {
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+        <ExcelExportButton
+          fileName={`${activeProject?.name || "Project"}-Steel-Test-Log`}
+          sheetName="Steel Test Log"
+          rows={filtered}
+        />
         <button
           onClick={() => setShowAddModal(true)}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold shadow-lg shadow-red-500/20 transition"
@@ -144,6 +151,7 @@ export const SteelPage: React.FC = () => {
           <Plus className="w-4 h-4" />
           <span>Log Rebar Mill Sample</span>
         </button>
+        </div>
       </div>
 
       {/* Structural Quality & Testing Navigation Tabs */}

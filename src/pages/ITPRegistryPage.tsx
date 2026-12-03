@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { ModuleTabNav } from "@/components/common/ModuleTabNav";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 export const ITPRegistryPage: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
@@ -277,6 +278,11 @@ export const ITPRegistryPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <ExcelExportButton
+              fileName={`${activeProject?.name || "Project"}-ITP-Register`}
+              sheetName="ITP Register"
+              rows={filteredPlans}
+            />
             <button
               onClick={handleResetDefaults}
               className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl border border-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"

@@ -7,6 +7,7 @@ import { useProjectStore } from "@/stores/useProjectStore";
 import { hasPermission } from "@/lib/rbac";
 import { toast } from "react-hot-toast";
 import { generateMIRPDF, StakeholderSignoff } from "@/lib/pdfGenerators";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 import { ROLE_TITLES } from "@/lib/permissions";
 import {
   MaterialInspectionReport,
@@ -578,6 +579,11 @@ export const MIRDetail: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <ExcelExportButton
+            fileName={`MIR-${mir.mirNumber}`}
+            sheetName="MIR"
+            rows={[{ ...mir, stakeholders }]}
+          />
           {canDeleteMIR && (
             <button
               onClick={handleDelete}

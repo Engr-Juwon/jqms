@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { SignaturePad } from "@/components/common/SignaturePad";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 import {
   RoomPunchItem,
   TakingOverCertificate,
@@ -636,6 +637,14 @@ export const PunchListHandoverPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <ExcelExportButton
+            fileName={`${activeProject?.name || "Project"}-Punch-List-Handover`}
+            sheetName="Punch List"
+            sheets={[
+              { name: "Punch List", rows: filteredPunchItems },
+              { name: "Taking Over Certificates", rows: tocs },
+            ]}
+          />
           <button
             onClick={() => setShowTOCModal(true)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-teal-500/30 bg-teal-500/10 text-teal-700 dark:text-teal-300 hover:bg-teal-500/20 font-medium text-sm transition-all shadow-sm"

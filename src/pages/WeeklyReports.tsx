@@ -28,6 +28,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { ModuleTabNav } from "@/components/common/ModuleTabNav";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 export const WeeklyReports: React.FC = () => {
   const { projectId: paramProjId } = useParams<{ projectId?: string }>();
@@ -140,6 +141,11 @@ export const WeeklyReports: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <ExcelExportButton
+            fileName={`${activeProject?.name || "Project"}-Weekly-Quality-Reports`}
+            sheetName="Weekly Reports"
+            rows={reports}
+          />
           <button
             onClick={loadReports}
             disabled={loading}
@@ -172,6 +178,11 @@ export const WeeklyReports: React.FC = () => {
           {
             label: "Weekly Quality Reports",
             path: "/project/weekly-reports",
+            icon: FileSpreadsheet,
+          },
+          {
+            label: "Report Templates",
+            path: "/project/report-templates",
             icon: FileSpreadsheet,
           },
         ]}

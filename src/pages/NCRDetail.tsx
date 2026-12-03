@@ -55,6 +55,7 @@ import {
 import { uploadMultiple, getThumbnail } from "@/lib/cloudinary";
 import { syncMultiplePhotosToSiteGallery } from "@/lib/photoSync";
 import { FieldPhotoCapture } from "@/components/FieldPhotoCapture";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 type PhotoType = "before" | "after";
 
@@ -1051,6 +1052,11 @@ export const NCRDetail: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
+          <ExcelExportButton
+            fileName={`NCR-${ncr.ncrNumber}`}
+            sheetName="NCR"
+            rows={[ncr]}
+          />
           <button
             onClick={handleDownloadPDF}
             className="h-9 px-3 sm:px-4 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg text-[12px] sm:text-[13px] font-semibold flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-sm transition"

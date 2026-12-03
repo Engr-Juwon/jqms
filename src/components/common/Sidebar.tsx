@@ -27,6 +27,7 @@ import {
   Wrench,
   TrendingUp,
   FileText,
+  FileSpreadsheet,
   ChevronRight,
   ChevronLeft,
   HardHat,
@@ -145,6 +146,12 @@ export const Sidebar: React.FC = () => {
             path: "/project/weekly-reports",
             icon: FileText,
             description: "Multi-section site inspection & progress reports",
+          },
+          {
+            label: "Report Templates",
+            path: "/project/report-templates",
+            icon: FileSpreadsheet,
+            description: "Print-style Excel exports and blank report forms",
           },
           {
             label: "System Notifications",

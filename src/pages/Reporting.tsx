@@ -27,6 +27,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { ModuleTabNav } from "@/components/common/ModuleTabNav";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 import {
   SiteCommentReport,
   NonConformanceReport,
@@ -224,6 +225,40 @@ export const Reporting: React.FC = () => {
               </button>
             ))}
           </div>
+          <ExcelExportButton
+            fileName={`${activeProject?.name || "Project"}-QAQC-Analytics`}
+            sheetName="QAQC Analytics"
+            label="Export Excel"
+            sheets={[
+              {
+                name: "Summary",
+                rows: [
+                  { metric: "Quality pass rate", value: `${passRate}%` },
+                  { metric: "Total inspections", value: totalInspections },
+                  { metric: "Passed inspections", value: passedInspections },
+                  { metric: "Total NCRs", value: totalNCRs },
+                  { metric: "Open NCRs", value: openNCRs },
+                  { metric: "Closed NCRs", value: closedNCRs },
+                  {
+                    metric: "28-day concrete compliance",
+                    value: `${concreteComplianceRate}%`,
+                  },
+                  { metric: "Tested 28-day samples", value: tested28.length },
+                  { metric: "Reporting range", value: timeRange },
+                ],
+              },
+              { name: "Inspections", rows: inspections },
+              { name: "NCRs", rows: ncrs },
+              { name: "Site Observations", rows: comments },
+              { name: "Concrete Samples", rows: cubes },
+              { name: "Monthly Trends", rows: trendData },
+              { name: "NCR Root Causes", rows: rootCauseData },
+              {
+                name: "Defect Severity",
+                rows: severityData.map(({ name, value }) => ({ name, value })),
+              },
+            ]}
+          />
           <button
             onClick={() => window.print()}
             className="flex items-center gap-2 px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 transition shadow-sm"
@@ -245,6 +280,11 @@ export const Reporting: React.FC = () => {
           {
             label: "Weekly Quality Reports",
             path: "/project/weekly-reports",
+            icon: FileSpreadsheet,
+          },
+          {
+            label: "Report Templates",
+            path: "/project/report-templates",
             icon: FileSpreadsheet,
           },
         ]}

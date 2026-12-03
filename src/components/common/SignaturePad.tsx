@@ -60,23 +60,23 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
     };
   }, [initialValue, hasSignature]);
 
-  const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+  const startDrawing = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (readOnly) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    canvas.setPointerCapture(e.pointerId);
     setIsDrawing(true);
     const rect = canvas.getBoundingClientRect();
-    const x = 'touches' in e ? e.touches[0].clientX - rect.left : e.clientX - rect.left;
-    const y = 'touches' in e ? e.touches[0].clientY - rect.top : e.clientY - rect.top;
-
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
     ctx.beginPath();
     ctx.moveTo(x, y);
   };
 
-  const draw = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+  const draw = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawing || readOnly) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -84,9 +84,8 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
     if (!ctx) return;
 
     const rect = canvas.getBoundingClientRect();
-    const x = 'touches' in e ? e.touches[0].clientX - rect.left : e.clientX - rect.left;
-    const y = 'touches' in e ? e.touches[0].clientY - rect.top : e.clientY - rect.top;
-
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
     ctx.lineTo(x, y);
     ctx.stroke();
     setHasSignature(true);
@@ -117,11 +116,17 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
     <div className="space-y-2">
       <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
         <span>{label}</span>
+        {hasSignature && !readOnly && (
+          <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400" role="status">
+            <Check className="w-3.5 h-3.5" />
+            <span>Signature captured</span>
+          </span>
+        )}
         {!readOnly && (
           <button
             type="button"
             onClick={clear}
-            className="flex items-center gap-1 text-slate-500 dark:text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 transition"
+            className="flex min-h-11 items-center gap-1 px-2 text-slate-500 dark:text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 transition"
           >
             <Eraser className="w-3.5 h-3.5" />
             <span>Clear</span>
@@ -132,13 +137,10 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
       <div className="relative rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/80 overflow-hidden shadow-inner">
         <canvas
           ref={canvasRef}
-          onMouseDown={startDrawing}
-          onMouseMove={draw}
-          onMouseUp={stopDrawing}
-          onMouseLeave={stopDrawing}
-          onTouchStart={startDrawing}
-          onTouchMove={draw}
-          onTouchEnd={stopDrawing}
+          onPointerDown={startDrawing}
+          onPointerMove={draw}
+          onPointerUp={stopDrawing}
+          onPointerCancel={stopDrawing}
           className={`w-full block touch-none ${readOnly ? 'cursor-default' : 'cursor-crosshair'}`}
         />
         {!hasSignature && !readOnly && (

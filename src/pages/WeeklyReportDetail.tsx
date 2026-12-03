@@ -66,6 +66,7 @@ import {
 import { uploadMultiple, getThumbnail } from "@/lib/cloudinary";
 import { syncPhotoToSiteGallery } from "@/lib/photoSync";
 import { MepClearanceRow } from "@/services/pdf/weeklyReportGenerator";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 interface PictorialAsset {
   url: string;
@@ -2362,6 +2363,11 @@ export const WeeklyReportDetail: React.FC = () => {
             <div className="flex items-center justify-end gap-3">
               {/* Primary Action Buttons */}
               <div className="flex items-center gap-2 shrink-0">
+                <ExcelExportButton
+                  fileName={`Weekly-Quality-Report-${report.reportNumber || report.id}`}
+                  sheetName="Weekly Report"
+                  rows={[report]}
+                />
                 <button
                   onClick={() => setIsSlideDeckOpen(true)}
                   className="bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-sm transition active:scale-95"

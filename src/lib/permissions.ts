@@ -600,6 +600,7 @@ export function normalizeAppPath(path: string): string {
       "calculators",
       "reporting",
       "weekly-reports",
+      "report-templates",
       "approvals",
       "action-center",
       "notifications",
@@ -950,7 +951,8 @@ export function canAccessRoute(
   // 9. Analytics & Weekly Reports
   if (
     normalized.startsWith("/project/reporting") ||
-    normalized.startsWith("/project/weekly-reports")
+    normalized.startsWith("/project/weekly-reports") ||
+    normalized.startsWith("/project/report-templates")
   ) {
     return (
       isQAQC ||

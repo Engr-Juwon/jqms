@@ -420,6 +420,10 @@ export function useCompany(): UseCompanyReturn {
           incomingSettings.rebarStandard ||
           currentSettings.rebarStandard ||
           DEFAULT_COMPANY_SETTINGS.rebarStandard,
+        reportSignatoryDefaults:
+          incomingSettings.reportSignatoryDefaults !== undefined
+            ? incomingSettings.reportSignatoryDefaults
+            : currentSettings.reportSignatoryDefaults,
         notifications: {
           ...DEFAULT_COMPANY_SETTINGS.notifications,
           ...(currentSettings.notifications || {}),

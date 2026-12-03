@@ -34,6 +34,7 @@ import { ElementModal } from "@/components/registry/ElementModal";
 import { BulkElementGenerator } from "@/components/registry/BulkElementGenerator";
 import { ElementViewer } from "@/components/registry/ElementViewer";
 import { ElementQRTagsModal } from "@/components/registry/ElementQRTagsModal";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 import { ElementHealthModal } from "@/components/registry/ElementHealthModal";
 import { BulkElementEditModal } from "@/components/registry/BulkElementEditModal";
 import { ElementSpreadsheetView } from "@/components/registry/ElementSpreadsheetView";
@@ -111,6 +112,9 @@ export const ElementRegistry: React.FC = () => {
   const [showBulkGen, setShowBulkGen] = useState(false);
   const [showHealthModal, setShowHealthModal] = useState(false);
   const [showBulkEditModal, setShowBulkEditModal] = useState(false);
+  const [showReplicateModal, setShowReplicateModal] = useState(false);
+  const [replicateLevelIds, setReplicateLevelIds] = useState<Set<string>>(new Set());
+  const [isReplicating, setIsReplicating] = useState(false);
   const [viewerEl, setViewerEl] = useState<StructuralElement | null>(null);
   const [showQRModal, setShowQRModal] = useState(false);
   const [qrModalElements, setQrModalElements] = useState<StructuralElement[]>([]);
@@ -971,6 +975,132 @@ export const ElementRegistry: React.FC = () => {
     }
   };
 
+  const handleReplicateSelected = async () => {
+    if (!isQAQC) {
+      toast.error("Unauthorized: Only QA/QC personnel can replicate elements.");
+      return;
+    }
+    if (selectedIds.size === 0 || replicateLevelIds.size === 0) return;
+
+    const selectedElements = elements.filter((element) => selectedIds.has(element.id));
+    const existingKeys = new Set(
+      elements.map(
+        (element) =>
+          `${element.levelId}|${(element.elementName || element.name || "").trim().toLowerCase()}`,
+      ),
+    );
+    const createdAt = new Date().toISOString();
+    const actorName =
+      currentUser?.fullName ||
+      currentUser?.displayName ||
+      currentUser?.email ||
+      "QA/QC User";
+    const replicas: StructuralElement[] = [];
+    let skippedCount = 0;
+
+    for (const targetLevelId of replicateLevelIds) {
+      const targetLevel = levels.find((level) => level.id === targetLevelId);
+      if (!targetLevel) continue;
+
+      for (const source of selectedElements) {
+        const elementName = (source.elementName || source.name || "").trim();
+        const duplicateKey = `${targetLevel.id}|${elementName.toLowerCase()}`;
+        if (source.levelId === targetLevel.id || existingKeys.has(duplicateKey)) {
+          skippedCount += 1;
+          continue;
+        }
+
+        existingKeys.add(duplicateKey);
+        const targetPackage = levelPkgMap.get(targetLevel.id);
+        const sourceAtTargetLevel = {
+          ...source,
+          elevation: targetLevel.elevation,
+          topElevation: undefined,
+          bottomElevation: undefined,
+        };
+        const elevations = calculateElementElevations(
+          sourceAtTargetLevel,
+          targetLevel.elevation,
+        );
+        replicas.push({
+          ...source,
+          id: `elem-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+          projectId: currentProjId,
+          companyId: currentCompId,
+          levelId: targetLevel.id,
+          levelName: targetLevel.name,
+          level: targetLevel.name,
+          workPackageId: targetPackage?.id,
+          workPackageName: targetPackage?.name,
+          status: "PENDING",
+          achievedVolume: 0,
+          elevation: elevations.elevation,
+          topElevation: elevations.topElevation,
+          bottomElevation: elevations.bottomElevation,
+          gridZ: elevations.gridZ,
+          plannedCastingDate: undefined,
+          actualCastingDate: undefined,
+          plannedPourDate: undefined,
+          actualPourDate: undefined,
+          nextInspectionDate: undefined,
+          nextInspectionType: undefined,
+          pourPermitId: undefined,
+          inspectionsCount: 0,
+          linkedNcrIds: [],
+          linkedCubeSampleIds: [],
+          createdAt,
+          updatedAt: createdAt,
+          createdBy: currentUser?.uid,
+          createdByName: actorName,
+          updatedBy: currentUser?.uid,
+          updatedByName: actorName,
+        });
+      }
+    }
+
+    if (replicas.length === 0) {
+      toast.error("No elements were replicated. The selected levels already contain these elements.");
+      return;
+    }
+
+    setIsReplicating(true);
+    try {
+      await dbService.saveElements(currentProjId, replicas, currentCompId);
+      setElements((prev) => [...replicas, ...prev]);
+      if (currentUser?.uid && currentCompId) {
+        await writeAudit({
+          projectId: currentProjId,
+          companyId: currentCompId,
+          userId: currentUser.uid,
+          userName: actorName,
+          userRole: currentUser.role,
+          action: "REPLICATE_ELEMENTS",
+          module: "ELEMENT",
+          details: `Replicated ${selectedElements.length} selected element(s) to ${replicas.length} destination level element record(s).`,
+          targetId: replicas[0].id,
+          newValue: replicas.map((element) => ({
+            id: element.id,
+            elementName: element.elementName,
+            levelId: element.levelId,
+          })),
+        });
+      }
+      toast.success(
+        `Created ${replicas.length} element replica${replicas.length === 1 ? "" : "s"}` +
+          (skippedCount ? `; skipped ${skippedCount} already-existing element${skippedCount === 1 ? "" : "s"}.` : "."),
+      );
+      setShowReplicateModal(false);
+      setReplicateLevelIds(new Set());
+      clearSelection();
+      loadData(true);
+    } catch (error) {
+      console.error("Failed to replicate selected elements:", error);
+      toast.error("Failed to replicate selected elements.");
+    } finally {
+      setIsReplicating(false);
+    }
+  };
+
   const handleSetActiveLevel = (lvlId: string, lvlName: string) => {
     setCurrentLevel(lvlId, lvlName);
     toast.success(`Active Stage set to: ${lvlName}`);
@@ -1231,6 +1361,11 @@ export const ElementRegistry: React.FC = () => {
 
         {/* Action Buttons */}
         <div className="flex items-center gap-2 flex-wrap">
+          <ExcelExportButton
+            fileName={`${activeProject?.name || "Project"}-Element-Registry`}
+            sheetName="Element Registry"
+            rows={filteredElements}
+          />
           {/* Element Doctor Audit Button */}
           <button
             onClick={() => setShowHealthModal(true)}
@@ -1566,6 +1701,10 @@ export const ElementRegistry: React.FC = () => {
               levels={levels.map((l) => ({ id: l.id, name: l.name }))}
               packages={packages.map((p) => ({ id: p.id, name: p.name }))}
               onDelete={handleBulkDelete}
+              onReplicate={() => {
+                setReplicateLevelIds(new Set());
+                setShowReplicateModal(true);
+              }}
               onOpenBulkEditModal={() => setShowBulkEditModal(true)}
             />
           )}
@@ -2024,6 +2163,80 @@ export const ElementRegistry: React.FC = () => {
             loadData(true);
           }}
         />
+      )}
+
+      {showReplicateModal && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+              <h2 className="flex items-center gap-2 text-base font-black text-slate-900 dark:text-white">
+                <Copy className="h-4 w-4 text-indigo-500" />
+                Replicate selected elements
+              </h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {selectedIds.size} selected element{selectedIds.size === 1 ? "" : "s"} will be copied to each chosen level.
+                Existing elements with the same name on a destination level are skipped.
+              </p>
+            </div>
+
+            <div className="max-h-[50vh] space-y-1 overflow-y-auto p-4">
+              {levels.length === 0 ? (
+                <p className="py-6 text-center text-sm text-slate-500">
+                  No project levels are available.
+                </p>
+              ) : (
+                levels.map((level) => (
+                  <label
+                    key={level.id}
+                    className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 px-3 py-2.5 text-sm hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
+                  >
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      {level.name}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={replicateLevelIds.has(level.id)}
+                      disabled={isReplicating}
+                      onChange={(event) => {
+                        setReplicateLevelIds((prev) => {
+                          const next = new Set(prev);
+                          if (event.target.checked) next.add(level.id);
+                          else next.delete(level.id);
+                          return next;
+                        });
+                      }}
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                  </label>
+                ))
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-4 dark:border-slate-800">
+              <span className="text-xs font-medium text-slate-500">
+                {replicateLevelIds.size} destination level{replicateLevelIds.size === 1 ? "" : "s"} selected
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={isReplicating}
+                  onClick={() => setShowReplicateModal(false)}
+                  className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isReplicating || replicateLevelIds.size === 0}
+                  onClick={handleReplicateSelected}
+                  className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isReplicating ? "Replicating..." : "Replicate"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {showQRModal && (

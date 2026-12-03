@@ -1,4 +1,11 @@
 import { renderCompanyBrandCell } from "@/lib/companyHelper";
+import {
+  getReportSignatoryDefaults,
+  loadReportSignatoryPersonnelSuggestions,
+  REPORT_SIGNATORY_PRINT_SCRIPT,
+  REPORT_SIGNATORY_PRINT_STYLES,
+  renderReportSignatoryPrintControls,
+} from "@/lib/reportSignatories";
 
 export interface NCRPhoto {
   url: string;
@@ -127,6 +134,7 @@ export const generateStandardNCRPDF = (data: StandardNCRPDFData): void => {
 
   const statusStyle = getStatusColor(data.finalStatus);
   const effectiveFinalStatus = (data.finalStatus || "OPEN").replace(/_/g, " ");
+  const configuredSignatories = getReportSignatoryDefaults("ncr");
 
   const assignedRepresentative =
     data.assignedTo ||
@@ -144,7 +152,10 @@ export const generateStandardNCRPDF = (data: StandardNCRPDFData): void => {
       : "—");
 
   const effectiveQaqcName =
-    data.qaqcEngineerName || (data.finalStatus === "CLOSED" ? effectiveOriginator : "");
+    data.qaqcEngineerName ||
+    (data.finalStatus === "CLOSED"
+      ? effectiveOriginator
+      : configuredSignatories[0]?.name || "");
 
   const htmlContent = `
     <!DOCTYPE html>
@@ -246,6 +257,8 @@ export const generateStandardNCRPDF = (data: StandardNCRPDFData): void => {
           display: none;
         }
 
+        ${REPORT_SIGNATORY_PRINT_STYLES}
+
         @media print {
           body { margin: 0; }
           .footer-fallback {
@@ -265,6 +278,7 @@ export const generateStandardNCRPDF = (data: StandardNCRPDFData): void => {
       </style>
     </head>
     <body>
+      ${renderReportSignatoryPrintControls("ncr")}
 
       <table class="doc-header">
         <tr>
@@ -530,20 +544,20 @@ export const generateStandardNCRPDF = (data: StandardNCRPDFData): void => {
         <table class="sig-table">
           <tr>
             <td>
-              <div class="sig-title">QA/QC Engineer / Inspector</div>
-              <div class="sig-line">Name: <strong>${effectiveQaqcName || "___________________"}</strong></div>
+              <div class="sig-title" data-report-signatory-role="0">QA/QC Engineer / Inspector</div>
+              <div class="sig-line">Name: <strong data-report-signatory-name="0">${escapeHtml(effectiveQaqcName || "___________________")}</strong></div>
               <div style="margin-top: 10px;" class="sig-line">Sign: ___________________</div>
               <div style="margin-top: 4px;" class="sig-line">Date: ${effectiveSignDate}</div>
             </td>
             <td>
-              <div class="sig-title">Site / Construction Manager</div>
-              <div class="sig-line">Name: <strong>${data.siteManagerName || "___________________"}</strong></div>
+              <div class="sig-title" data-report-signatory-role="1">Site / Construction Manager</div>
+              <div class="sig-line">Name: <strong data-report-signatory-name="1">${escapeHtml(data.siteManagerName || configuredSignatories[1]?.name || "___________________")}</strong></div>
               <div style="margin-top: 10px;" class="sig-line">Sign: ___________________</div>
               <div style="margin-top: 4px;" class="sig-line">Date: ____ / ____ / 20__</div>
             </td>
             <td>
-              <div class="sig-title">Resident Engineer / Consultant</div>
-              <div class="sig-line">Name: <strong>${data.consultantName || "___________________"}</strong></div>
+              <div class="sig-title" data-report-signatory-role="2">Resident Engineer / Consultant</div>
+              <div class="sig-line">Name: <strong data-report-signatory-name="2">${escapeHtml(data.consultantName || configuredSignatories[2]?.name || "___________________")}</strong></div>
               <div style="margin-top: 10px;" class="sig-line">Sign: ___________________</div>
               <div style="margin-top: 4px;" class="sig-line">Date: ____ / ____ / 20__</div>
             </td>
@@ -556,21 +570,12 @@ export const generateStandardNCRPDF = (data: StandardNCRPDFData): void => {
         <span>NCR Ref: ${data.ncrNumber || "NCR"}</span>
       </div>
 
-      <script>
-        window.addEventListener('load', () => {
-          const images = Array.from(document.images);
-          Promise.all(images.map((img) => img.complete ? Promise.resolve() : new Promise((res) => { img.onload = res; img.onerror = res; })))
-            .then(() => {
-              setTimeout(() => {
-                window.print();
-              }, 300);
-            });
-        });
-      </script>
+      <script>${REPORT_SIGNATORY_PRINT_SCRIPT}</script>
     </body>
     </html>
   `;
 
   printWindow.document.write(htmlContent);
   printWindow.document.close();
+  void loadReportSignatoryPersonnelSuggestions(printWindow);
 };

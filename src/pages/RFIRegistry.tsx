@@ -21,6 +21,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { ModuleTabNav } from '@/components/common/ModuleTabNav';
+import { ExcelExportButton } from '@/components/common/ExcelExportButton';
 
 export const RFIRegistry: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
@@ -76,6 +77,12 @@ export const RFIRegistry: React.FC = () => {
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+        <ExcelExportButton
+          fileName={`${activeProject?.name || 'Project'}-RFI-Register`}
+          sheetName="RFI Register"
+          rows={filtered}
+        />
         {canCreateRFI ? (
           <Link
             to="/project/rfi/create"
@@ -94,6 +101,7 @@ export const RFIRegistry: React.FC = () => {
             <span>Draft Technical RFI</span>
           </button>
         )}
+        </div>
       </div>
 
       {/* QA/QC Engineering Submittals Navigation Tabs */}

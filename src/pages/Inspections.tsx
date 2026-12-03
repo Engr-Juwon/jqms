@@ -17,6 +17,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { ModuleTabNav } from '@/components/common/ModuleTabNav';
+import { ExcelExportButton } from '@/components/common/ExcelExportButton';
 
 export const Inspections: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
@@ -125,6 +126,11 @@ export const Inspections: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <ExcelExportButton
+            fileName={`${activeProject?.name || 'Project'}-Inspection-Register`}
+            sheetName="Inspections"
+            rows={filtered}
+          />
           <Link
             to="/project/inspections/schedule"
             className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-sm transition flex items-center gap-1.5"

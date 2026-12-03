@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { toast } from "react-hot-toast";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 interface Element6DCarbonViewerProps {
   elements: StructuralElement[];
@@ -271,6 +272,29 @@ export const Element6DCarbonViewer: React.FC<Element6DCarbonViewerProps> = ({
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600" />
               <span>Export Carbon Audit</span>
             </button>
+            <ExcelExportButton
+              fileName="6D-Carbon-Audit"
+              sheetName="Carbon Audit"
+              sheets={[
+                { name: "Carbon Summary", rows: [summary] },
+                {
+                  name: "Element Carbon Detail",
+                  rows: itemizedCarbon.map(({ element, breakdown }) => ({
+                    elementName: element.elementName,
+                    elementType: element.elementType,
+                    level:
+                      levelNameMap.get(element.levelId || "") ||
+                      element.levelName ||
+                      "",
+                    grid: element.grid || element.gridAxis || "",
+                    status: element.status,
+                    concreteGrade: element.concreteGrade || "C30/37",
+                    ...breakdown,
+                  })),
+                },
+                { name: "Carbon Factors", rows: [factors] },
+              ]}
+            />
           </div>
         </div>
 

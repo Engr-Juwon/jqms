@@ -3,6 +3,7 @@ import { ShieldCheck, Search, Filter, RefreshCw } from "lucide-react";
 import { dbService } from "../lib/db";
 import { useAuthStore } from "../stores/useAuthStore";
 import { AuditLog } from "../types";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 export const AuditTrail: React.FC = () => {
   const { company } = useAuthStore();
@@ -49,13 +50,20 @@ export const AuditTrail: React.FC = () => {
               system state change, sign-off, and escalation.
             </p>
           </div>
-          <button
-            onClick={loadLogs}
-            className="flex items-center gap-2 px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 transition shadow-sm"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Refresh Audit Log
-          </button>
+          <div className="flex items-center gap-2">
+            <ExcelExportButton
+              fileName={`${company?.name || "Company"}-Audit-Trail`}
+              sheetName="Audit Trail"
+              rows={filteredLogs}
+            />
+            <button
+              onClick={loadLogs}
+              className="flex items-center gap-2 px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 transition shadow-sm"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Refresh Audit Log
+            </button>
+          </div>
         </div>
 
         {/* Filters */}

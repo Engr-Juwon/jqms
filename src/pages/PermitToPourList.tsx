@@ -23,6 +23,7 @@ import {
   Scissors,
 } from "lucide-react";
 import { ModuleTabNav } from "@/components/common/ModuleTabNav";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 export const PermitToPourList: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
@@ -87,6 +88,12 @@ export const PermitToPourList: React.FC = () => {
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+        <ExcelExportButton
+          fileName={`${activeProject?.name || "Project"}-Permits-to-Pour`}
+          sheetName="Permits to Pour"
+          rows={filtered}
+        />
         {canCreatePTP ? (
           <Link
             to="/project/permit-to-pour/create"
@@ -105,6 +112,7 @@ export const PermitToPourList: React.FC = () => {
             <span>Issue Permit to Pour</span>
           </button>
         )}
+        </div>
       </div>
 
       {/* Structural Quality & Testing Navigation Tabs */}

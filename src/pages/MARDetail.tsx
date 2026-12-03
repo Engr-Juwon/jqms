@@ -7,6 +7,7 @@ import { useProjectStore } from "@/stores/useProjectStore";
 import { hasPermission } from "@/lib/rbac";
 import { toast } from "react-hot-toast";
 import { generateMARPDF } from "@/lib/pdfGenerators";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 import { MaterialApprovalRequest, SubmittalReviewCode } from "@/types";
 import {
   UniversalPhotoUploader,
@@ -224,15 +225,22 @@ export const MARDetail: React.FC = () => {
           </div>
         </div>
 
-        <button
-          onClick={() =>
-            generateMARPDF(mar, activeProject || {}, company || {})
-          }
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-sm transition"
-        >
-          <FileDown className="w-4 h-4 text-brand-600 dark:text-brand-400" />
-          <span>Export Stamped MAR PDF</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <ExcelExportButton
+            fileName={`MAR-${mar.marNumber}`}
+            sheetName="MAR"
+            rows={[mar]}
+          />
+          <button
+            onClick={() =>
+              generateMARPDF(mar, activeProject || {}, company || {})
+            }
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-sm transition"
+          >
+            <FileDown className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+            <span>Export Stamped MAR PDF</span>
+          </button>
+        </div>
       </div>
 
       {/* Submittal Details */}

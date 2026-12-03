@@ -30,6 +30,7 @@ import {
   MessageSquareWarning,
 } from "lucide-react";
 import { ModuleTabNav } from "@/components/common/ModuleTabNav";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 
 export const SiteInstructionsModule: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
@@ -175,6 +176,11 @@ export const SiteInstructionsModule: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3">
+          <ExcelExportButton
+            fileName={`${activeProject?.name || "Project"}-Site-Instructions`}
+            sheetName="Site Instructions"
+            rows={filteredInstructions}
+          />
           {canCreateSI ? (
             <Link
               to={currentProjId ? `/project/${currentProjId}/site-instructions/create` : `/project/site-instructions/create`}

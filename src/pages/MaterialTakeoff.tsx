@@ -7,6 +7,7 @@ import { StructuralElement, ProjectLevel } from "@/types";
 import { ElementSizeSchedule } from "@/components/registry/ElementSizeSchedule";
 import { printMaterialTakeoffReport } from "@/services/pdf/materialTakeoffReport";
 import { BIMDimensionNav } from "@/components/bim/BIMDimensionNav";
+import { ExcelExportButton } from "@/components/common/ExcelExportButton";
 import {
   Layers,
   Box,
@@ -627,6 +628,84 @@ export const MaterialTakeoff: React.FC = () => {
 
           {/* Header Action Buttons */}
           <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <ExcelExportButton
+              fileName={`${activeProject?.name || "Project"}-Material-Takeoff`}
+              sheetName="Material Takeoff"
+              sheets={[
+                {
+                  name: "Summary",
+                  rows: [
+                    {
+                      project: activeProject?.name || "Project",
+                      level:
+                        selectedLevelId === "ALL"
+                          ? "All Project Levels"
+                          : selectedLevelObj?.name || selectedLevelId,
+                      mixRatio,
+                      includeWastage,
+                      wastagePercent,
+                      dryVolumeFactor,
+                      admixtureType,
+                      admixtureDosageMl,
+                      selectedCategories,
+                      showFormworkInReport,
+                      showRebarsInReport,
+                      showLogisticsInReport,
+                      sandDensity,
+                      stoneDensity,
+                      concreteDensity,
+                      sandTruckCapacity,
+                      stoneTruckCapacity,
+                      rawConcreteVolumeM3: calculatedData.totalRawVolume,
+                      concreteVolumeWithWastageM3:
+                        calculatedData.totalWithWasteVolume,
+                      formworkAreaWithWastageM2:
+                        calculatedData.totalWithWasteFormworkArea,
+                      estimatedMaterialTonnes:
+                        materialQuantities.totalMaterialTonnes,
+                      estimatedAggregateTrips: materialQuantities.totalTrips,
+                      materialQuantities,
+                    },
+                  ],
+                },
+                {
+                  name: "Material by Type",
+                  rows: calculatedData.categories
+                    .filter((category) => category.isIncluded)
+                    .map(
+                      ({
+                        type,
+                        count,
+                        rawVolume,
+                        rawFormworkArea,
+                        totalWithWaste,
+                        totalFormworkWithWaste,
+                        materials,
+                      }) => ({
+                        type,
+                        count,
+                        rawVolume,
+                        rawFormworkArea,
+                        totalWithWaste,
+                        totalFormworkWithWaste,
+                        materials,
+                      }),
+                    ),
+                },
+                {
+                  name: "Level Summary",
+                  rows: levelSummary.map((item) => ({
+                    levelName: item.level.name,
+                    elevation: item.level.elevation,
+                    count: item.count,
+                    volume: item.volume,
+                    rebarTons: item.rebarTons,
+                    formworkM2: item.formworkM2,
+                  })),
+                },
+                { name: "Element Schedule", rows: activeLevelElements },
+              ]}
+            />
             <Link
               to="/project/elements"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700/80 transition shadow-sm hover:shadow"

@@ -262,6 +262,10 @@ const ReportTemplatesPage = lazyPage(
   () => import("./pages/ReportTemplatesPage"),
   "ReportTemplatesPage",
 );
+const BlankInspectionSheetsPage = lazyPage(
+  () => import("./pages/BlankInspectionSheetsPage"),
+  "BlankInspectionSheetsPage",
+);
 const CalculatorPage = lazyPage(
   () => import("./pages/Calculator"),
   "CalculatorPage",
@@ -555,6 +559,10 @@ export const App: React.FC = () => {
                 path="report-templates"
                 element={<ReportTemplatesPage />}
               />
+              <Route
+                path="inspection-sheets"
+                element={<BlankInspectionSheetsPage />}
+              />
               <Route path="calculators" element={<CalculatorPage />} />
               <Route path="notifications" element={<Notifications />} />
               <Route path="chat" element={<ChatPage />} />
@@ -772,6 +780,10 @@ export const App: React.FC = () => {
               <Route
                 path="report-templates"
                 element={<ReportTemplatesPage />}
+              />
+              <Route
+                path="inspection-sheets"
+                element={<BlankInspectionSheetsPage />}
               />
               <Route path="calculators" element={<CalculatorPage />} />
               <Route path="notifications" element={<Notifications />} />

@@ -182,6 +182,12 @@ export const Sidebar: React.FC = () => {
             dataTour: "nav-inspections",
           },
           {
+            label: "Blank Inspection Sheets",
+            path: "/project/inspection-sheets",
+            icon: FileSpreadsheet,
+            description: "Download fillable IR/WIR request and checklist forms",
+          },
+          {
             label: "Inspection Schedule & Timetable",
             path: "/project/inspections/schedule",
             icon: CalendarClock,

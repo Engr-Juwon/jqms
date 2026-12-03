@@ -646,6 +646,21 @@ export const ElementRegistry: React.FC = () => {
   }, [filteredElements]);
 
   const clearSelection = useCallback(() => setSelectedIds(new Set()), []);
+  const hasActiveFilters =
+    !!search.trim() ||
+    filterLevel !== "ALL" ||
+    filterStatus !== "ALL" ||
+    filterPackage !== "ALL" ||
+    filterType !== "ALL" ||
+    quickFilter !== "ALL";
+  const clearRegistryFilters = () => {
+    setSearch("");
+    setFilterLevel("ALL");
+    setFilterStatus("ALL");
+    setFilterPackage("ALL");
+    setFilterType("ALL");
+    setQuickFilter("ALL");
+  };
 
   const isAllPageSelected =
     paginatedElements.length > 0 &&
@@ -1723,11 +1738,28 @@ export const ElementRegistry: React.FC = () => {
                 <Box className="w-7 h-7 text-slate-400 dark:text-slate-600" />
               </div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-1">
-                No Elements Registered
+                {elements.length > 0 ? "No Matching Elements" : "No Elements Registered"}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Register your first structural member or use bulk generation.
-              </p>
+              {elements.length > 0 ? (
+                <>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    No elements match the current search and filters.
+                  </p>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={clearRegistryFilters}
+                      className="mt-4 inline-flex min-h-10 items-center rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-500"
+                    >
+                      Clear all filters
+                    </button>
+                  )}
+                </>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Register your first structural member or use bulk generation.
+                </p>
+              )}
             </div>
           ) : viewMode === "SPREADSHEET" ? (
             <div className="space-y-4">

@@ -964,7 +964,8 @@ export function canAccessRoute(
 
   // 10. General Collaboration & Quality Suites (Accessible to all project members: Level 1+)
   // Dashboard, Approvals / Action Center, Site Comments, NCRs, Site Instructions, RFIs,
-  // Inspections, Punch List / Handover (TOC), Photos, Documents, Calculators, Notifications, Chat.
+  // Inspections and blank inspection forms, Punch List / Handover (TOC), Photos,
+  // Documents, Calculators, Notifications, Chat.
   return true;
 }
 

@@ -1996,9 +1996,14 @@ export const BIMViewer3D: React.FC<BIMViewer3DProps> = ({
   return (
     <div className="relative w-full h-[560px] rounded-3xl bg-slate-950 border border-slate-800 shadow-2xl overflow-hidden flex flex-col">
       {/* Top 3D Control Header Overlay */}
-      <div className="absolute top-4 left-4 right-4 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+      <div className="absolute top-2 sm:top-4 left-2 sm:left-4 right-2 sm:right-4 z-10 flex flex-col gap-2 pointer-events-none">
         {/* Left Toolbar: Level Selector & Filters */}
-        <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
+        <div
+          role="group"
+          aria-label="Floor and element filters. Scroll horizontally for more controls."
+          tabIndex={0}
+          className="flex flex-nowrap items-center gap-2 max-w-full overflow-x-auto overscroll-x-contain no-scrollbar pb-0.5 pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 rounded-xl"
+        >
           {/* Floor Level Filter */}
           <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-slate-700 shadow-xl text-xs">
             <Building2 className="w-3.5 h-3.5 text-brand-400 ml-1" />
@@ -2044,7 +2049,12 @@ export const BIMViewer3D: React.FC<BIMViewer3DProps> = ({
         </div>
 
         {/* Right Toolbar: Viewport Mode Toggles, Multi-Select Mode, Explode Slider & Screenshot Export */}
-        <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
+        <div
+          role="group"
+          aria-label="3D viewport tools. Scroll horizontally for more controls."
+          tabIndex={0}
+          className="flex flex-nowrap items-center gap-2 max-w-full overflow-x-auto overscroll-x-contain no-scrollbar pb-0.5 pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 rounded-xl"
+        >
           {/* Multi-Select Mode Toggle Button */}
           <button
             onClick={() => setIsMultiSelectMode(!isMultiSelectMode)}
@@ -2162,6 +2172,9 @@ export const BIMViewer3D: React.FC<BIMViewer3DProps> = ({
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
         </div>
+        <span className="self-end rounded-md bg-slate-950/75 px-2 py-1 text-[10px] text-slate-300 sm:hidden">
+          Swipe the toolbars to see more controls
+        </span>
       </div>
 
       {/* 3D WebGL Canvas */}

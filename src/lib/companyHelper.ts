@@ -606,14 +606,21 @@ export function renderCompanyBrandCell(
   if (logo) {
     return `
       <div style="line-height: 1.2; padding: 2px 4px; text-align: center; font-family: 'Segoe UI', Arial, sans-serif;">
-        <img src="${escapeBrandHtml(logo)}" crossorigin="anonymous" style="max-height: 38px; max-width: 125px; object-fit: contain; margin-bottom: 2.5px; display: inline-block;" alt="${compName}" />
+        <img src="${escapeBrandHtml(logo)}" crossorigin="anonymous" style="max-height: 42px; max-width: 150px; object-fit: contain; margin-bottom: 2.5px; display: inline-block;" alt="${compName}" />
+        ${addressHtml}
+        ${contactHtml}
+      </div>
+    `;
+  } else {
+    `
+    <div style="line-height: 1.2; padding: 2px 4px; text-align: center; font-family: 'Segoe UI', Arial, sans-serif;">
         <div style="font-weight: 800; font-size: 9.5px; color: #0f172a; text-transform: uppercase; letter-spacing: 0.3px; line-height: 1.15;">
           ${compName}
         </div>
         ${addressHtml}
         ${contactHtml}
       </div>
-    `;
+      `
   }
 
   const rawFirstChar = (

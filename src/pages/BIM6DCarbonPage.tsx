@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { dbService } from "@/lib/db";
@@ -22,6 +22,7 @@ import { toast } from "react-hot-toast";
 
 export const BIM6DCarbonPage: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
+  const navigate = useNavigate();
   const { activeProject } = useProjectStore();
   const { currentUser, company } = useAuthStore();
 
@@ -138,7 +139,7 @@ export const BIM6DCarbonPage: React.FC = () => {
           selectedLevelId={selectedLevelId}
           onSelectLevel={setSelectedLevelId}
           onInspectElement={(el: StructuralElement) => {
-            window.location.href = `/project/elements/${el.id}`;
+            navigate(`/project/elements/${el.id}`);
           }}
         />
       )}

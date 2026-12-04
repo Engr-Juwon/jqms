@@ -8,7 +8,11 @@ import {
 } from "@/types";
 import { dbService } from "@/lib/db";
 import { calculatePureGeometricVolume } from "@/lib/elementDiagnostics";
-import { calculateElementElevations } from "@/lib/elementCalculations";
+import {
+  calculateElementElevations,
+  getOrCalculateElementArea,
+  getOrCalculateFormworkArea,
+} from "@/lib/elementCalculations";
 import {
   X,
   Layers,
@@ -56,6 +60,106 @@ const STATUS_OPTIONS: { value: ElementStatus; label: string }[] = [
   { value: "REJECTED", label: "Rejected" },
 ];
 
+type BasicDimensionField =
+  | "length"
+  | "width"
+  | "height"
+  | "depth"
+  | "thickness"
+  | "diameter";
+
+const getElementTypeKey = (element: StructuralElement) => {
+  const type = String(element.elementType || "").toUpperCase();
+  if (type.includes("COLUMN")) {
+    return `COLUMN:${element.columnShape === "circular" || type.includes("CIRCULAR") || !!element.diameter ? "CIRCULAR" : "RECTANGULAR"}`;
+  }
+  if (type.includes("BEAM")) {
+    return `BEAM:${element.beamShape || (element.radius ? "curved" : "straight")}`;
+  }
+  if (type.includes("SLAB")) {
+    return `SLAB:${element.slabShape || (element.radius || element.arcDepth ? "curved" : "rectangular")}`;
+  }
+  if (type.includes("WALL")) {
+    return `WALL:${element.wallShape || (element.radius ? "curved" : "straight")}`;
+  }
+  if (type.includes("STAIR")) {
+    return `STAIR:${element.stairConfiguration || "STRAIGHT"}`;
+  }
+  return type;
+};
+
+const getBasicDimensionFields = (
+  element: StructuralElement,
+): Array<{ key: BasicDimensionField; label: string }> => {
+  const type = String(element.elementType || "").toUpperCase();
+  if (type.includes("BEAM")) {
+    return element.beamShape === "curved" || !!element.radius
+      ? [
+          { key: "width", label: "Beam Width" },
+          { key: "depth", label: "Overall Depth" },
+        ]
+      : [
+          { key: "length", label: "Span Length" },
+          { key: "width", label: "Beam Width" },
+          { key: "depth", label: "Overall Depth" },
+        ];
+  }
+  if (type.includes("COLUMN")) {
+    return element.columnShape === "circular" || type.includes("CIRCULAR") || !!element.diameter
+      ? [
+          { key: "diameter", label: "Column Diameter" },
+          { key: "height", label: "Clear Height" },
+        ]
+      : [
+          { key: "length", label: "Column Length" },
+          { key: "width", label: "Column Width" },
+          { key: "height", label: "Clear Height" },
+        ];
+  }
+  if (type.includes("SLAB")) {
+    return (element.slabShape === "rectangular" || !element.slabShape) &&
+      !element.radius &&
+      !element.arcDepth
+      ? [
+          { key: "length", label: "Slab Length" },
+          { key: "width", label: "Slab Width" },
+          { key: "thickness", label: "Slab Thickness" },
+        ]
+      : [{ key: "thickness", label: "Slab Thickness" }];
+  }
+  if (type.includes("WALL")) {
+    return element.wallShape === "curved" || !!element.radius
+      ? [
+          { key: "height", label: "Wall Height" },
+          { key: "thickness", label: "Wall Thickness" },
+        ]
+      : [
+          { key: "length", label: "Wall Length" },
+          { key: "height", label: "Wall Height" },
+          { key: "thickness", label: "Wall Thickness" },
+        ];
+  }
+  if (type.includes("FOOTING") || type.includes("PILE")) {
+    return [
+      { key: "length", label: "Length" },
+      { key: "width", label: "Width" },
+      { key: "depth", label: "Depth" },
+    ];
+  }
+  if (type.includes("STAIR")) {
+    return [
+      { key: "length", label: "Overall Length" },
+      { key: "width", label: "Overall Width" },
+      { key: "thickness", label: "Waist Thickness" },
+    ];
+  }
+  return [
+    { key: "length", label: "Length" },
+    { key: "width", label: "Width" },
+    { key: "height", label: "Height" },
+  ];
+};
+
 export const BulkElementEditModal: React.FC<BulkElementEditModalProps> = ({
   isOpen,
   onClose,
@@ -88,6 +192,17 @@ export const BulkElementEditModal: React.FC<BulkElementEditModalProps> = ({
   const [updateElevationOffset, setUpdateElevationOffset] = useState(false);
   const [targetElevationOffset, setTargetElevationOffset] = useState<number | "">("");
 
+  const [dimensionUpdates, setDimensionUpdates] = useState<
+    Record<BasicDimensionField, number | "">
+  >({
+    length: "",
+    width: "",
+    height: "",
+    depth: "",
+    thickness: "",
+    diameter: "",
+  });
+
   const [syncElevationsToLevel, setSyncElevationsToLevel] = useState(false);
 
   const [autoRecalcVolume, setAutoRecalcVolume] = useState(true);
@@ -98,6 +213,43 @@ export const BulkElementEditModal: React.FC<BulkElementEditModalProps> = ({
   const selectedElements = elements.filter((e) =>
     selectedElementIds.includes(e.id),
   );
+  const firstSelectedElement = selectedElements[0];
+  const hasSameElementType =
+    !!firstSelectedElement &&
+    selectedElements.every(
+      (element) =>
+        getElementTypeKey(element) === getElementTypeKey(firstSelectedElement),
+    );
+  const basicDimensionFields = hasSameElementType
+    ? getBasicDimensionFields(firstSelectedElement)
+    : [];
+  const hasDimensionUpdates = basicDimensionFields.some(
+    ({ key }) => dimensionUpdates[key] !== "",
+  );
+  const getCurrentDimensionSummary = (key: BasicDimensionField) => {
+    const values = selectedElements.map((element) => {
+      if (key === "length") return element.length ?? element.dimensions?.length;
+      if (key === "width") return element.width ?? element.dimensions?.width;
+      if (key === "height") return element.height ?? element.dimensions?.height;
+      if (key === "depth") {
+        return element.depth ?? (element.elementType.toUpperCase().includes("BEAM")
+          ? element.dimensions?.height
+          : undefined);
+      }
+      if (key === "thickness") return element.thickness;
+      return element.diameter;
+    });
+    const numericValues = values.filter(
+      (value): value is number => typeof value === "number" && Number.isFinite(value),
+    );
+    const uniqueValues = Array.from(new Set(numericValues));
+    if (uniqueValues.length === 1 && numericValues.length === selectedElements.length) {
+      return `Current: ${uniqueValues[0].toFixed(2)} m`;
+    }
+    return uniqueValues.length > 1 || numericValues.length > 0
+      ? "Mixed values"
+      : "No saved value";
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,9 +262,19 @@ export const BulkElementEditModal: React.FC<BulkElementEditModalProps> = ({
       !updateRebarSpec &&
       !updateHeight &&
       !updateElevationOffset &&
-      !syncElevationsToLevel
+      !syncElevationsToLevel &&
+      !hasDimensionUpdates
     ) {
       toast.error("Please select at least one attribute to modify.");
+      return;
+    }
+
+    const invalidDimension = basicDimensionFields.find(({ key }) => {
+      const value = dimensionUpdates[key];
+      return value !== "" && (!Number.isFinite(value) || value <= 0);
+    });
+    if (invalidDimension) {
+      toast.error(`${invalidDimension.label} must be greater than 0.`);
       return;
     }
 
@@ -179,11 +341,47 @@ export const BulkElementEditModal: React.FC<BulkElementEditModalProps> = ({
           }
         }
 
+        const setDimension = (key: BasicDimensionField, value: number) => {
+          if (key === "length" || key === "width" || key === "height") {
+            updated[key] = value;
+            updated.dimensions = { ...updated.dimensions, [key]: value };
+            if (key === "height" && updated.elementType.toUpperCase().includes("COLUMN")) {
+              updated.verticalHeight = value;
+            }
+          } else if (key === "depth") {
+            updated.depth = value;
+            if (updated.elementType.toUpperCase().includes("BEAM")) {
+              updated.dimensions = { ...updated.dimensions, height: value };
+            }
+          } else if (key === "thickness") {
+            updated.thickness = value;
+          } else {
+            updated.diameter = value;
+          }
+        };
+        basicDimensionFields.forEach(({ key }) => {
+          const value = dimensionUpdates[key];
+          if (typeof value === "number") setDimension(key, value);
+        });
+
         if (updateElevationOffset && typeof targetElevationOffset === "number") {
           updated.elevationOffset = targetElevationOffset;
         }
 
-        if (syncElevationsToLevel || updateElevationOffset || (updateLevel && targetLevelObj)) {
+        const updateVerticalGeometry =
+          hasDimensionUpdates &&
+          basicDimensionFields.some(
+            ({ key }) =>
+              (key === "height" || key === "depth" || key === "thickness") &&
+              dimensionUpdates[key] !== "",
+          );
+        if (
+          syncElevationsToLevel ||
+          updateElevationOffset ||
+          updateHeight ||
+          updateVerticalGeometry ||
+          (updateLevel && targetLevelObj)
+        ) {
           const lvl = targetLevelObj || levels.find((l) => l.id === updated.levelId);
           if (lvl && lvl.elevation !== undefined) {
             const elevs = calculateElementElevations(updated, lvl.elevation);
@@ -196,9 +394,31 @@ export const BulkElementEditModal: React.FC<BulkElementEditModalProps> = ({
         }
 
         if (autoRecalcVolume) {
-          const newVol = calculatePureGeometricVolume(updated);
+          const calculationInput =
+            hasDimensionUpdates || updateHeight
+              ? {
+                  ...updated,
+                  calculatedVolume: undefined,
+                  volume: undefined,
+                  calculatedFormworkArea: undefined,
+                  formworkArea: undefined,
+                  area: undefined,
+                }
+              : updated;
+          const newVol = calculatePureGeometricVolume(calculationInput);
           updated.calculatedVolume = newVol;
           updated.volume = newVol;
+          if (updateStatus) {
+            updated.achievedVolume =
+              targetStatus === "POURED" || targetStatus === "APPROVED"
+                ? newVol
+                : 0;
+          }
+          if (hasDimensionUpdates || updateHeight) {
+            updated.calculatedFormworkArea =
+              getOrCalculateFormworkArea(calculationInput);
+            updated.area = getOrCalculateElementArea(calculationInput);
+          }
         }
 
         updated.updatedAt = new Date().toISOString();
@@ -252,6 +472,52 @@ export const BulkElementEditModal: React.FC<BulkElementEditModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
+          {hasSameElementType ? (
+            <section className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 dark:border-indigo-900/60 dark:bg-indigo-950/20">
+              <div className="mb-3">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Basic dimensions · {firstSelectedElement.elementType}
+                </h3>
+                <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                  Enter only the values to change. Blank fields stay unchanged
+                  across all {selectedElements.length} selected elements.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {basicDimensionFields.map(({ key, label }) => (
+                  <label key={key} className="block">
+                    <span className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      {label} (m)
+                    </span>
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={dimensionUpdates[key]}
+                      onChange={(event) =>
+                        setDimensionUpdates((current) => ({
+                          ...current,
+                          [key]:
+                            event.target.value === ""
+                              ? ""
+                              : Number(event.target.value),
+                        }))
+                      }
+                      placeholder={getCurrentDimensionSummary(key)}
+                      className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                    />
+                  </label>
+                ))}
+              </div>
+            </section>
+          ) : selectedElements.length > 1 ? (
+            <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300">
+              Bulk dimension editing is available when all selected elements
+              share the same type and shape. You can still update the shared
+              properties below.
+            </p>
+          ) : null}
+
           {/* Property 1: Concrete Grade */}
           <div
             className={`p-3.5 rounded-xl border transition-all ${
@@ -463,7 +729,7 @@ export const BulkElementEditModal: React.FC<BulkElementEditModalProps> = ({
           </div>
 
           {/* Property 6: Height / Depth Adjustment */}
-          <div
+          {!hasSameElementType && <div
             className={`p-3.5 rounded-xl border transition-all ${
               updateHeight
                 ? "border-indigo-500/50 bg-indigo-50/30 dark:bg-indigo-950/20"
@@ -501,7 +767,7 @@ export const BulkElementEditModal: React.FC<BulkElementEditModalProps> = ({
                 />
               </div>
             )}
-          </div>
+          </div>}
 
           {/* Property 7: Elevation Offset */}
           <div
@@ -566,10 +832,10 @@ export const BulkElementEditModal: React.FC<BulkElementEditModalProps> = ({
           <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <div>
               <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                Auto-Recalculate Volume
+                Auto-Recalculate Geometry Quantities
               </div>
               <div className="text-[11px] text-slate-500">
-                Automatically recalculates in-situ concrete volume based on geometric formulas.
+                Recalculates volume, formwork, and area when dimensions change.
               </div>
             </div>
             <input

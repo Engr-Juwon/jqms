@@ -5,6 +5,7 @@ import {
   getDocs,
   getDocsFromServer,
   getDoc,
+  getDocFromServer,
   setDoc,
   deleteDoc,
   writeBatch,
@@ -633,6 +634,188 @@ function payloadContainsStructureId(payload: unknown, structureId: string): bool
   );
 }
 
+const STRUCTURE_REFERENCE_FIELDS: Record<string, string> = {
+  levelId: "projectLevels",
+  selectedLevelId: "projectLevels",
+  workPackageId: "workPackages",
+  unitId: "projectUnits",
+  projectUnitId: "projectUnits",
+  elementId: "structuralElements",
+  structuralElementId: "structuralElements",
+  elementIds: "structuralElements",
+  structuralElementIds: "structuralElements",
+  ncrId: "ncrs",
+  ncrIds: "ncrs",
+  linkedNcrId: "ncrs",
+  linkedNcrIds: "ncrs",
+  escalatedToNcrId: "ncrs",
+  sourceSiteCommentId: "site_comments",
+  siteCommentId: "site_comments",
+  inspectionId: "inspections",
+  inspectionIds: "inspections",
+  permitId: "permitsToPour",
+  permitToPourId: "permitsToPour",
+  pourPermitId: "permitsToPour",
+  ptpId: "permitsToPour",
+  cubeSampleId: "cubeSamples",
+  linkedCubeSampleIds: "cubeSamples",
+  marId: "submittals",
+  deliveryId: "materialDeliveries",
+  materialDeliveryId: "materialDeliveries",
+  rfiId: "rfis",
+  linkedRfiId: "rfis",
+  linkedRfiIds: "rfis",
+  linkedItpId: "itpPlans",
+  linkedItpIds: "itpPlans",
+  linkedPtpIds: "permitsToPour",
+  barCuttingScheduleId: "barCuttingSchedules",
+  barCuttingScheduleIds: "barCuttingSchedules",
+  methodStatementId: "methodStatements",
+  handoverCertificateId: "takingOverCertificates",
+  calendarEventId: "calendarEvents",
+};
+
+const EMBEDDED_STRUCTURE_RECORDS: Record<string, string> = {
+  elementsData: "structuralElements",
+  structuralElements: "structuralElements",
+  ncr: "ncrs",
+  filteredNcrs: "ncrs",
+  filteredInspections: "inspections",
+  cubeTests: "cubeSamples",
+  filteredCubeTests: "cubeSamples",
+  siteComments: "site_comments",
+  filteredSiteComments: "site_comments",
+  siteInstructions: "siteInstructions",
+  filteredSiteInstructions: "siteInstructions",
+  materialDeliveries: "materialDeliveries",
+  filteredMaterialDeliveries: "materialDeliveries",
+};
+
+const STRUCTURE_MODULE_COLLECTIONS: Record<string, string> = {
+  barcuttingschedule: "barCuttingSchedules",
+  barcuttingschedules: "barCuttingSchedules",
+  calendar: "calendarEvents",
+  calendarevent: "calendarEvents",
+  calendarevents: "calendarEvents",
+  cube: "cubeSamples",
+  cubetest: "cubeSamples",
+  cubetests: "cubeSamples",
+  cubesample: "cubeSamples",
+  cubesamples: "cubeSamples",
+  delivery: "materialDeliveries",
+  deliveries: "materialDeliveries",
+  document: "documents",
+  documents: "documents",
+  element: "structuralElements",
+  structuralelement: "structuralElements",
+  structuralelements: "structuralElements",
+  inspection: "inspections",
+  inspections: "inspections",
+  itp: "itpPlans",
+  itpplan: "itpPlans",
+  itpplans: "itpPlans",
+  mar: "submittals",
+  submittal: "submittals",
+  submittals: "submittals",
+  methodstatement: "methodStatements",
+  methodstatements: "methodStatements",
+  mir: "mirs",
+  mirs: "mirs",
+  ncr: "ncrs",
+  ncrs: "ncrs",
+  permit: "permitsToPour",
+  permitstopour: "permitsToPour",
+  permittopour: "permitsToPour",
+  ptp: "permitsToPour",
+  rfi: "rfis",
+  rfis: "rfis",
+  sitecomment: "site_comments",
+  sitecomments: "site_comments",
+  siteinstruction: "siteInstructions",
+  siteinstructions: "siteInstructions",
+  steeltest: "steelTests",
+  steel: "steelTests",
+  steeltests: "steelTests",
+  weeklyreport: "weeklyReports",
+  weeklyreports: "weeklyReports",
+};
+
+function getStructureReferenceCollection(
+  field: string,
+  moduleHint: string,
+): string | undefined {
+  const directCollection = STRUCTURE_REFERENCE_FIELDS[field];
+  if (directCollection) return directCollection;
+  if (
+    field !== "referenceId" &&
+    field !== "relatedId" &&
+    field !== "linkedRecordId" &&
+    field !== "sourceId"
+  ) {
+    return undefined;
+  }
+  const normalizedModule = moduleHint.toLowerCase().replace(/[^a-z]/g, "");
+  return STRUCTURE_MODULE_COLLECTIONS[normalizedModule];
+}
+
+function remapStructureRecordReferences(
+  value: unknown,
+  idMaps: Map<string, Map<string, string>>,
+  field = "",
+  embeddedCollection?: string,
+  moduleHint = "",
+): unknown {
+  if (Array.isArray(value)) {
+    const childCollection = EMBEDDED_STRUCTURE_RECORDS[field] || embeddedCollection;
+    return value.map((item) =>
+      remapStructureRecordReferences(
+        item,
+        idMaps,
+        field,
+        childCollection,
+        moduleHint,
+      ),
+    );
+  }
+  if (!value || typeof value !== "object") {
+    if (typeof value !== "string") return value;
+    const collectionName = getStructureReferenceCollection(field, moduleHint);
+    return collectionName ? idMaps.get(collectionName)?.get(value) || value : value;
+  }
+
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return value;
+
+  const record = value as Record<string, unknown>;
+  const recordModule = String(
+    record.linkedRecordType ||
+      record.relatedModule ||
+      record.sourceModule ||
+      record.referenceType ||
+      moduleHint,
+  );
+  return Object.fromEntries(
+    Object.entries(record).map(([key, item]) => {
+      if (key === "id" && embeddedCollection && typeof item === "string") {
+        return [
+          key,
+          idMaps.get(embeddedCollection)?.get(item) || item,
+        ];
+      }
+      return [
+        key,
+        remapStructureRecordReferences(
+          item,
+          idMaps,
+          key,
+          embeddedCollection,
+          recordModule,
+        ),
+      ];
+    }),
+  );
+}
+
 // ─── DBSERVICE IMPLEMENTATION ───────────────────────────────────────────
 
 export const dbService = {
@@ -1213,6 +1396,211 @@ export const dbService = {
       cacheKey,
       structures.filter((structure) => structure.id !== structureId),
     );
+  },
+
+  async replicateProjectStructure(
+    projectId: string,
+    companyId: string,
+    sourceStructureId: string,
+    destinationStructureId: string,
+  ): Promise<{ totalRecords: number; collectionCounts: Record<string, number> }> {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      throw new Error("Connect to the internet before replicating a structure.");
+    }
+    const effectiveCompId = resolveEffectiveCompanyId(companyId);
+    if (
+      !projectId ||
+      !effectiveCompId ||
+      !sourceStructureId ||
+      !destinationStructureId
+    ) {
+      throw new Error("A project, company, source, and destination are required.");
+    }
+    if (sourceStructureId === destinationStructureId) {
+      throw new Error("Choose two different structures.");
+    }
+
+    const structureSnapshot = await getDocsFromServer(
+      query(
+        collection(firestore, "projectStructures"),
+        where("projectId", "==", projectId),
+        where("companyId", "==", effectiveCompId),
+      ),
+    );
+    const structures = structureSnapshot.docs.map(
+      (record) => ({ ...record.data(), id: record.id }) as ProjectStructure,
+    );
+    const source = structures.find(
+      (structure) => structure.id === sourceStructureId,
+    );
+    const destination = structures.find(
+      (structure) => structure.id === destinationStructureId,
+    );
+    if (!source || !destination) {
+      throw new Error("The source or destination structure no longer exists.");
+    }
+    if (source.deletionPending || destination.deletionPending) {
+      throw new Error("A selected structure is currently being deleted.");
+    }
+
+    const snapshots = await Promise.all(
+      PROJECT_STRUCTURE_MIGRATION_COLLECTIONS.map((collectionName) =>
+        getDocsFromServer(
+          query(
+            collection(firestore, collectionName),
+            where("projectId", "==", projectId),
+            where("companyId", "==", effectiveCompId),
+          ),
+        ),
+      ),
+    );
+    const sourceIsDefault =
+      source.isDefault ||
+      source.id === projectId ||
+      source.name.trim().toLocaleLowerCase() === "main structure";
+    const records: Array<{
+      collectionName: string;
+      sourceId: string;
+      destinationId: string;
+      data: Record<string, unknown>;
+    }> = [];
+    const idMaps = new Map<string, Map<string, string>>();
+
+    snapshots.forEach((snapshot, index) => {
+      const collectionName = PROJECT_STRUCTURE_MIGRATION_COLLECTIONS[index];
+      const collectionIds = new Map<string, string>();
+      for (const sourceRecord of snapshot.docs) {
+        const data = sourceRecord.data();
+        const belongsToSource =
+          data.structureId === sourceStructureId ||
+          (!data.structureId && sourceIsDefault);
+        if (!belongsToSource) continue;
+
+        const destinationRef = doc(collection(firestore, collectionName));
+        collectionIds.set(sourceRecord.id, destinationRef.id);
+        if (typeof data.id === "string") {
+          collectionIds.set(data.id, destinationRef.id);
+        }
+        records.push({
+          collectionName,
+          sourceId: sourceRecord.id,
+          destinationId: destinationRef.id,
+          data,
+        });
+      }
+      idMaps.set(collectionName, collectionIds);
+    });
+
+    const copiedRecords = records.map((record) => {
+      const remappedData = remapStructureRecordReferences(
+        record.data,
+        idMaps,
+      ) as Record<string, unknown>;
+      return {
+        ...record,
+        payload: {
+          ...remappedData,
+          id: record.destinationId,
+          projectId,
+          companyId: effectiveCompId,
+          structureId: destinationStructureId,
+          structureName: destination.name,
+        },
+      };
+    });
+    const weeklyReportCopies = records.filter(
+      (record) => record.collectionName === "weeklyReports",
+    );
+    const sourceOverflowSnapshots = await Promise.all(
+      weeklyReportCopies.map((record) =>
+        getDocFromServer(
+          doc(firestore, "weeklyReports", record.sourceId, "overflow", "details"),
+        ),
+      ),
+    );
+    const copiedOverflowRecords = sourceOverflowSnapshots.flatMap(
+      (snapshot, index) => {
+        if (!snapshot.exists()) return [];
+        const sourceReport = weeklyReportCopies[index];
+        const remappedData = remapStructureRecordReferences(
+          snapshot.data(),
+          idMaps,
+        ) as Record<string, unknown>;
+        return [
+          {
+            destinationId: sourceReport.destinationId,
+            payload: {
+              ...remappedData,
+              structureId: destinationStructureId,
+              structureName: destination.name,
+            },
+          },
+        ];
+      },
+    );
+
+    try {
+      await commitInChunks(copiedRecords, (batch, record) => {
+        batch.set(
+          doc(firestore, record.collectionName, record.destinationId),
+          record.payload,
+        );
+      });
+      await commitInChunks(copiedOverflowRecords, (batch, record) => {
+        batch.set(
+          doc(
+            firestore,
+            "weeklyReports",
+            record.destinationId,
+            "overflow",
+            "details",
+          ),
+          record.payload,
+        );
+      });
+    } catch (error) {
+      try {
+        await commitInChunks(copiedOverflowRecords, (batch, record) => {
+          batch.delete(
+            doc(
+              firestore,
+              "weeklyReports",
+              record.destinationId,
+              "overflow",
+              "details",
+            ),
+          );
+        });
+        await commitInChunks(copiedRecords, (batch, record) => {
+          batch.delete(
+            doc(firestore, record.collectionName, record.destinationId),
+          );
+        });
+      } catch (cleanupError) {
+        console.error(
+          "Unable to remove all records after structure replication failed:",
+          cleanupError,
+        );
+        throw new Error(
+          `Replication failed and cleanup was incomplete. Some copied records may remain. ${error instanceof Error ? error.message : "Unknown replication error"}`,
+        );
+      }
+      throw error;
+    }
+
+    const collectionCounts: Record<string, number> = {};
+    for (const record of copiedRecords) {
+      collectionCounts[record.collectionName] =
+        (collectionCounts[record.collectionName] || 0) + 1;
+    }
+    if (copiedOverflowRecords.length > 0) {
+      collectionCounts["weeklyReports/overflow"] =
+        copiedOverflowRecords.length;
+    }
+    return {
+      totalRecords: copiedRecords.length + copiedOverflowRecords.length,
+      collectionCounts,
+    };
   },
 
   async createProjectStructure(

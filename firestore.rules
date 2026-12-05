@@ -1393,6 +1393,33 @@ service cloud.firestore {
       allow delete: if isTenantMemberWithMinRole(resource.data.companyId, 4);
     }
 
+    match /weeklyReports/{id}/overflow/{detailsId} {
+      allow read: if detailsId == 'details'
+        && exists(/databases/$(database)/documents/weeklyReports/$(id))
+        && isTenantMemberWithMinRole(
+          get(/databases/$(database)/documents/weeklyReports/$(id)).data.companyId,
+          1
+        );
+      allow create, update: if detailsId == 'details'
+        && exists(/databases/$(database)/documents/weeklyReports/$(id))
+        && isTenantMemberWithMinRole(
+          get(/databases/$(database)/documents/weeklyReports/$(id)).data.companyId,
+          2
+        )
+        && isValidProjectScopedRecord(
+          get(/databases/$(database)/documents/weeklyReports/$(id)).data,
+          id,
+          140
+        )
+        && request.resource.data.keys().size() <= 20;
+      allow delete: if detailsId == 'details'
+        && exists(/databases/$(database)/documents/weeklyReports/$(id))
+        && isTenantMemberWithMinRole(
+          get(/databases/$(database)/documents/weeklyReports/$(id)).data.companyId,
+          4
+        );
+    }
+
     // --- Site Photos & 4D Construction Planner (Read: L1+, Create/Update: L2+, Delete: L3+) ---
     match /sitePhotos/{id} {
       allow read: if isTenantMemberWithMinRole(resource.data.companyId, 1);

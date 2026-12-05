@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
 import {
+  ArrowRight,
   Building2,
   Check,
+  Copy,
   Layers3,
   Pencil,
   Plus,
@@ -26,6 +28,7 @@ export const ProjectStructuresPage: React.FC = () => {
     loadProjectStructures,
     createStructure,
     renameStructure,
+    replicateStructure,
     deleteStructure,
   } = useStructureStore();
   const [newName, setNewName] = useState("");
@@ -34,6 +37,9 @@ export const ProjectStructuresPage: React.FC = () => {
   const [editingName, setEditingName] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [replicationSourceId, setReplicationSourceId] = useState("");
+  const [replicationDestinationId, setReplicationDestinationId] = useState("");
+  const [replicationResult, setReplicationResult] = useState<string | null>(null);
 
   const roleLevel = getRoleLevel(currentUser?.role);
   const canManage = roleLevel >= 2;
@@ -44,6 +50,27 @@ export const ProjectStructuresPage: React.FC = () => {
       void loadProjectStructures(activeProject.id, activeProject.companyId);
     }
   }, [activeProject, projectId, isLoading, loadProjectStructures]);
+
+  useEffect(() => {
+    if (!replicationSourceId && activeStructureId) {
+      setReplicationSourceId(activeStructureId);
+    }
+    if (
+      structures.length > 1 &&
+      (!replicationDestinationId ||
+        replicationDestinationId === replicationSourceId)
+    ) {
+      setReplicationDestinationId(
+        structures.find((structure) => structure.id !== replicationSourceId)?.id ||
+          "",
+      );
+    }
+  }, [
+    activeStructureId,
+    replicationDestinationId,
+    replicationSourceId,
+    structures,
+  ]);
 
   if (!activeProject) return null;
 
@@ -94,6 +121,41 @@ export const ProjectStructuresPage: React.FC = () => {
     } catch (error) {
       setActionError(
         error instanceof Error ? error.message : "Unable to delete structure.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleReplicate = async () => {
+    const source = structures.find(
+      (structure) => structure.id === replicationSourceId,
+    );
+    const destination = structures.find(
+      (structure) => structure.id === replicationDestinationId,
+    );
+    if (!source || !destination || source.id === destination.id) {
+      setActionError("Choose different source and destination structures.");
+      return;
+    }
+    const confirmed = window.confirm(
+      `Replicate all structure records from "${source.name}" to "${destination.name}"? This adds copies without replacing destination data. Existing report numbers, dates, statuses, and sign-offs are preserved; attachments continue to use their existing files. Repeating this action creates another copy.`,
+    );
+    if (!confirmed) return;
+
+    setActionError(null);
+    setReplicationResult(null);
+    setIsSaving(true);
+    try {
+      const result = await replicateStructure(source.id, destination.id);
+      setReplicationResult(
+        result.totalRecords === 0
+          ? `No records were found to copy from ${source.name}.`
+          : `Replicated ${result.totalRecords} record${result.totalRecords === 1 ? "" : "s"} to ${destination.name}.`,
+      );
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "Unable to replicate structure.",
       );
     } finally {
       setIsSaving(false);
@@ -151,6 +213,92 @@ export const ProjectStructuresPage: React.FC = () => {
         >
           {actionError}
         </div>
+      )}
+
+      {canManage && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-start gap-3">
+            <div className="rounded-lg bg-indigo-50 p-2 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
+              <Copy className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="font-semibold text-slate-900 dark:text-white">
+                Replicate records between structures
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                Copy levels, grids, elements, and all structure-scoped reports
+                and records. Existing destination data is kept. Report numbers
+                and sign-offs are copied as-is, and attached files are shared.
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_1fr_auto] sm:items-end">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Source structure
+              <select
+                value={replicationSourceId}
+                onChange={(event) => {
+                  setReplicationSourceId(event.target.value);
+                  setReplicationResult(null);
+                }}
+                disabled={isSaving || isSetupReadOnly || structures.length < 2}
+                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-500 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              >
+                {structures.map((structure) => (
+                  <option key={structure.id} value={structure.id}>
+                    {structure.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <ArrowRight
+              className="hidden h-4 w-4 text-slate-400 sm:block"
+              aria-hidden="true"
+            />
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Destination structure
+              <select
+                value={replicationDestinationId}
+                onChange={(event) => {
+                  setReplicationDestinationId(event.target.value);
+                  setReplicationResult(null);
+                }}
+                disabled={isSaving || isSetupReadOnly || structures.length < 2}
+                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-500 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              >
+                {structures.map((structure) => (
+                  <option key={structure.id} value={structure.id}>
+                    {structure.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={() => void handleReplicate()}
+              disabled={
+                isSaving ||
+                isSetupReadOnly ||
+                structures.length < 2 ||
+                !replicationSourceId ||
+                !replicationDestinationId ||
+                replicationSourceId === replicationDestinationId
+              }
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <Copy className="h-4 w-4" />
+              {isSaving ? "Replicating..." : "Replicate"}
+            </button>
+          </div>
+          {replicationResult && (
+            <p
+              role="status"
+              className="mt-3 text-sm font-medium text-emerald-700 dark:text-emerald-300"
+            >
+              {replicationResult}
+            </p>
+          )}
+        </section>
       )}
 
       {canManage && !isSetupReadOnly && (

@@ -25,6 +25,10 @@ interface StructureState {
   selectStructure: (structureId: string) => void;
   createStructure: (name: string, description?: string) => Promise<void>;
   renameStructure: (structureId: string, name: string) => Promise<void>;
+  replicateStructure: (
+    sourceStructureId: string,
+    destinationStructureId: string,
+  ) => Promise<{ totalRecords: number; collectionCounts: Record<string, number> }>;
   deleteStructure: (structureId: string) => Promise<void>;
   resetProjectStructures: () => void;
 }
@@ -315,6 +319,29 @@ export const useStructureStore = create<StructureState>((set, get) => ({
         isSetupReadOnly,
       );
     }
+  },
+
+  replicateStructure: async (sourceStructureId, destinationStructureId) => {
+    const { projectId, structures, isSetupReadOnly } = get();
+    const activeProject = useProjectStore.getState().activeProject;
+    if (isSetupReadOnly) {
+      throw new Error("Complete structure setup before replicating structures.");
+    }
+    if (!projectId || !activeProject || activeProject.id !== projectId) {
+      throw new Error("Select a project before replicating a structure.");
+    }
+    if (
+      !structures.some((structure) => structure.id === sourceStructureId) ||
+      !structures.some((structure) => structure.id === destinationStructureId)
+    ) {
+      throw new Error("The source or destination structure could not be found.");
+    }
+    return dbService.replicateProjectStructure(
+      projectId,
+      activeProject.companyId,
+      sourceStructureId,
+      destinationStructureId,
+    );
   },
 
   deleteStructure: async (structureId) => {

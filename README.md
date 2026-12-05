@@ -70,6 +70,8 @@ Projects can contain multiple named structures, each with its own element regist
 
 Existing project records are assigned to **Main Structure** when an authorized user initializes the project after this feature is deployed. This migration adds structure metadata; it does not delete existing records. If initialization cannot complete, the project remains available in a read-only legacy view so existing data can still be inspected. Open **Manage Structures** from the project navigation to view, create, and rename structures. Empty non-default structures can be deleted by a higher-level administrator; structures containing records and Main Structure are protected.
 
+The **Replicate records between structures** control on **Manage Structures** copies levels, grids, elements, units, and structure-scoped reports and records, including weekly-report overflow details. Replication is additive: existing destination records are not overwritten. Report numbers, statuses, and sign-offs are preserved, attachments continue to use their existing files, and repeating a replication creates another copy. Deploy the updated Firestore rules to enable weekly-report overflow access.
+
 ## 🌐 2D–7D BIM Digital Twin Ecosystem
 
 JQMS features a dedicated multi-dimensional BIM suite accessible via the unified BIM Dimension Navigator (`BIMDimensionNav`), enabling cross-functional tracking from spatial coordinates to lifecycle asset operations:

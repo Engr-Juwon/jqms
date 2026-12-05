@@ -78,7 +78,7 @@ rules_version = '2';
 //      - createdAt, updatedAt: int|float|string|timestamp (optional)
 //
 // 5. Tenant-Isolated Engineering, BIM & QA/QC Collections:
-//    projectLevels, structuralElements, gridlines, workPackages, site_comments, siteComments,
+//    projectStructures, projectLevels, structuralElements, gridlines, workPackages, site_comments, siteComments,
 //    ncrs, siteInstructions, dailySiteLogs, rfis, submittals, mars, mirs, inspections,
 //    permitsToPour, permitToPour, cubeSamples, steelTests, barCuttingSchedules,
 //    materialDeliveries, sitePhotos, photos, calendarEvents, plannerEvents, documents,
@@ -605,7 +605,22 @@ service cloud.firestore {
     function isValidProjectScopedRecord(data, docId, maxKeys) {
       return hasRequiredFields(data, ['companyId', 'projectId'])
         && isValidBoundedString(data.projectId, 1, 128)
-        && isValidCompanyScopedRecord(data, docId, maxKeys);
+        && isValidCompanyScopedRecord(data, docId, maxKeys)
+        && (
+          !('structureId' in data)
+          || data.structureId == null
+          || (
+            data.structureId is string
+            && data.structureId.size() >= 1
+            && data.structureId.size() <= 128
+            && exists(/databases/$(database)/documents/projectStructures/$(data.structureId))
+            && get(/databases/$(database)/documents/projectStructures/$(data.structureId)).data.projectId == data.projectId
+            && get(/databases/$(database)/documents/projectStructures/$(data.structureId)).data.companyId == data.companyId
+            && get(/databases/$(database)/documents/projectStructures/$(data.structureId)).data.get('deletionPending', false) == false
+            && (!('structureName' in data)
+              || data.structureName == get(/databases/$(database)/documents/projectStructures/$(data.structureId)).data.name)
+          )
+        );
     }
 
     function isValidProjectRecordUpdate(docId, maxKeys) {
@@ -613,7 +628,19 @@ service cloud.firestore {
         && request.resource.data.companyId == resource.data.companyId
         && isExistingFieldImmutable('id')
         && isExistingFieldImmutable('projectId')
+        && isExistingFieldImmutable('structureId')
         && isExistingFieldImmutable('createdAt');
+    }
+
+    function isValidProjectStructure(data, docId) {
+      return isValidProjectScopedRecord(data, docId, 20)
+        && hasRequiredFields(data, ['name'])
+        && isValidBoundedString(data.name, 1, 120)
+        && isValidOptionalStringField(data, 'description', 0, 2000)
+        && isValidOptionalBoolField(data, 'isDefault')
+        && isValidOptionalBoolField(data, 'deletionPending')
+        && (!('migrationVersion' in data)
+          || (data.migrationVersion is int && data.migrationVersion >= 0 && data.migrationVersion <= 1));
     }
 
     function isValidCompanyRecordUpdate(docId, maxKeys) {
@@ -1099,6 +1126,23 @@ service cloud.firestore {
           ])
         );
 
+      allow delete: if isTenantMemberWithMinRole(resource.data.companyId, 5);
+    }
+
+    match /projectStructures/{id} {
+      allow read: if isTenantMemberWithMinRole(resource.data.companyId, 1);
+      allow create: if isTenantMemberWithMinRole(request.resource.data.companyId, 2)
+        && isValidProjectStructure(request.resource.data, id);
+      allow update: if isTenantMemberWithMinRole(resource.data.companyId, 2)
+        && isValidProjectStructure(request.resource.data, id)
+        && request.resource.data.companyId == resource.data.companyId
+        && isExistingFieldImmutable('id')
+        && isExistingFieldImmutable('projectId')
+        && isExistingFieldImmutable('createdAt')
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['deletionPending'])
+          || isTenantMemberWithMinRole(resource.data.companyId, 5)
+        );
       allow delete: if isTenantMemberWithMinRole(resource.data.companyId, 5);
     }
 

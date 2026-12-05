@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useProjectStore } from "@/stores/useProjectStore";
+import { isAllStructuresSelected } from "@/lib/projectStructureContext";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useThemeStore } from "@/stores/useThemeStore";
 import { dbService, sortByNewestFirst } from "@/lib/db";
@@ -233,9 +234,10 @@ export const Dashboard: React.FC = () => {
     elements,
   );
   const overallStructural = calculateOverallStructuralProgress(enrichedLevels);
-  const activeLevel =
-    enrichedLevels.find((l) => l.id === activeProject.currentLevelId) ||
-    enrichedLevels[0];
+  const activeLevel = isAllStructuresSelected(activeProject.id)
+    ? undefined
+    : enrichedLevels.find((l) => l.id === activeProject.currentLevelId) ||
+      enrichedLevels[0];
 
   const tooltipStyle = isDark
     ? {

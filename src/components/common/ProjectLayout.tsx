@@ -13,13 +13,21 @@ import { OnboardingTour } from "@/components/onboarding/OnboardingTour";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
 import { AICopilotDrawer } from "@/components/ai/AICopilotDrawer";
 import { resolveEffectiveCompanyId } from "@/lib/db";
+import { useStructureStore } from "@/stores/useStructureStore";
 
 export const ProjectLayout: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
   const location = useLocation();
   const isChatPage = location.pathname.includes("/chat");
   const currentUser = useAuthStore((s) => s.currentUser);
-  const { selectProjectById, loadProjects, hasHydrated } = useProjectStore();
+  const { selectProjectById, loadProjects, hasHydrated, activeProject } = useProjectStore();
+  const {
+    projectId: structuresProjectId,
+    activeStructureId,
+    isLoading: structuresLoading,
+    error: structuresError,
+    loadProjectStructures,
+  } = useStructureStore();
   const isNavigating = useNavigationStore((s) => s.isNavigating);
   const checkAutoStart = useOnboardingStore((s) => s.checkAutoStart);
 
@@ -45,6 +53,17 @@ export const ProjectLayout: React.FC = () => {
       cancelled = true;
     };
   }, [currentUser?.companyId, currentUser?.uid, projectId, hasHydrated, loadProjects, selectProjectById]);
+
+  useEffect(() => {
+    if (!activeProject) return;
+    loadProjectStructures(activeProject.id, activeProject.companyId).catch(
+      (error) => console.error("Unable to initialize project structures:", error),
+    );
+  }, [
+    activeProject?.id,
+    activeProject?.companyId,
+    loadProjectStructures,
+  ]);
 
   // Auto-start tour for first-time users (desktop only)
   useEffect(() => {
@@ -74,9 +93,48 @@ export const ProjectLayout: React.FC = () => {
                 : "max-w-7xl mx-auto w-full min-w-0 flex-1"
             }`}
           >
-            <Suspense fallback={<PageLoadingFallback />}>
-              <Outlet />
-            </Suspense>
+            {projectId && activeProject?.id !== projectId ? (
+              <PageLoadingFallback />
+            ) : activeProject &&
+              structuresProjectId === activeProject.id &&
+              structuresError ? (
+              <div className="m-auto max-w-md rounded-xl border border-rose-200 bg-white p-6 text-center dark:border-rose-900 dark:bg-slate-900">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Structures could not be loaded
+                </h2>
+                <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">
+                  {structuresError}
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    loadProjectStructures(
+                      activeProject.id,
+                      activeProject.companyId,
+                    ).catch((error) =>
+                      console.error("Unable to initialize project structures:", error),
+                    )
+                  }
+                  className="mt-4 rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : activeProject &&
+              (structuresProjectId !== activeProject.id ||
+                structuresLoading ||
+                !activeStructureId) ? (
+              <PageLoadingFallback />
+            ) : (
+              <div
+                key={`${activeProject?.id || "project"}:${activeStructureId || "none"}`}
+                className="flex min-w-0 flex-1 flex-col"
+              >
+                <Suspense fallback={<PageLoadingFallback />}>
+                  <Outlet />
+                </Suspense>
+              </div>
+            )}
           </div>
           {!isChatPage && <Footer variant="project" />}
         </main>

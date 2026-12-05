@@ -9,6 +9,11 @@ import {
 import { dbService } from "@/lib/db";
 import { calculatePureGeometricVolume } from "@/lib/elementDiagnostics";
 import {
+  getOrCalculateElementArea,
+  getOrCalculateFormworkArea,
+} from "@/lib/elementCalculations";
+import { resolveGridDimensions } from "@/lib/gridUtils";
+import {
   Save,
   Undo2,
   Check,
@@ -94,6 +99,73 @@ export const ElementSpreadsheetView: React.FC<ElementSpreadsheetViewProps> = ({
           ...row,
           [field]: val,
         };
+
+        if (field === "grid") {
+          updated.grid = val;
+          updated.gridAxis = val;
+
+          const type = String(updated.elementType || "").toUpperCase();
+          const isBeam = type.includes("BEAM");
+          const isSlab = type.includes("SLAB");
+          const isWall = type.includes("WALL");
+          const isFooting = type.includes("FOOTING");
+          const resolved = resolveGridDimensions(val, gridlines, type);
+          let dimensionsChanged = false;
+
+          if (
+            resolved.length !== null &&
+            (isBeam || isSlab || isWall)
+          ) {
+            updated.length = resolved.length;
+            updated.dimensions = {
+              ...updated.dimensions,
+              length: resolved.length,
+            };
+            dimensionsChanged = true;
+
+            if (
+              (isBeam && (updated.beamShape === "curved" || Number(updated.radius) > 0)) ||
+              (isWall && (updated.wallShape === "curved" || Number(updated.radius) > 0)) ||
+              (isSlab &&
+                (updated.slabShape === "circular_segment" ||
+                  updated.slabShape === "curved_cantilever" ||
+                  Number(updated.radius) > 0 ||
+                  Number(updated.arcDepth) > 0))
+            ) {
+              updated.chordLength = resolved.length;
+            }
+          }
+
+          if (resolved.width !== null && (isSlab || isFooting)) {
+            updated.width = resolved.width;
+            updated.dimensions = {
+              ...updated.dimensions,
+              width: resolved.width,
+            };
+            dimensionsChanged = true;
+          }
+
+          if (dimensionsChanged) {
+            const calculationInput = {
+              ...updated,
+              calculatedVolume: undefined,
+              volume: undefined,
+              calculatedFormworkArea: undefined,
+              formworkArea: undefined,
+              area: undefined,
+            };
+            const newVol = calculatePureGeometricVolume(calculationInput);
+            updated.calculatedVolume = newVol;
+            updated.volume = newVol;
+            updated.calculatedFormworkArea =
+              getOrCalculateFormworkArea(calculationInput);
+            updated.area = getOrCalculateElementArea(calculationInput);
+
+            if (updated.status === "POURED" || updated.status === "APPROVED") {
+              updated.achievedVolume = newVol;
+            }
+          }
+        }
 
         // If dimension changed, recalculate volume in real-time
         if (

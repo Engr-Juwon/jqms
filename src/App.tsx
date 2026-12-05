@@ -107,6 +107,10 @@ const FloorLevelsPage = lazyPage(
   () => import("./pages/FloorLevelsPage"),
   "FloorLevelsPage",
 );
+const ProjectStructuresPage = lazyPage(
+  () => import("./pages/ProjectStructuresPage"),
+  "ProjectStructuresPage",
+);
 const UnitsDirectoryPage = lazyPage(
   () => import("./pages/UnitsDirectoryPage"),
   "UnitsDirectoryPage",
@@ -369,6 +373,10 @@ export const App: React.FC = () => {
                 element={<Navigate to="/project/dashboard" replace />}
               />
               <Route path="dashboard" element={<Dashboard />} />
+              <Route
+                path="structures"
+                element={<ProjectStructuresPage />}
+              />
 
               {/* Elements & BIM Dimensions (2D to 7D) */}
               <Route path="elements" element={<BIMRouteGuard><ElementRegistry /></BIMRouteGuard>} />
@@ -591,6 +599,10 @@ export const App: React.FC = () => {
             >
               <Route index element={<Navigate to="dashboard" replace />} />
               <Route path="dashboard" element={<Dashboard />} />
+              <Route
+                path="structures"
+                element={<ProjectStructuresPage />}
+              />
 
               {/* Elements & BIM */}
               <Route path="elements" element={<BIMRouteGuard><ElementRegistry /></BIMRouteGuard>} />

@@ -64,6 +64,12 @@ graph LR
 
 ---
 
+## 🏢 Multiple Structures per Project
+
+Projects can contain multiple named structures, each with its own element registry, levels, gridlines, work packages, and linked quality records. Use the **Project Structure** selector in the sidebar to switch structures. **All Structures** provides an aggregated, read-only overview; select an individual structure before creating, editing, or deleting project records.
+
+Existing project records are assigned to **Main Structure** when an authorized user initializes the project after this feature is deployed. This migration adds structure metadata; it does not delete existing records. If initialization cannot complete, the project remains available in a read-only legacy view so existing data can still be inspected. Open **Manage Structures** from the project navigation to view, create, and rename structures. Empty non-default structures can be deleted by a higher-level administrator; structures containing records and Main Structure are protected.
+
 ## 🌐 2D–7D BIM Digital Twin Ecosystem
 
 JQMS features a dedicated multi-dimensional BIM suite accessible via the unified BIM Dimension Navigator (`BIMDimensionNav`), enabling cross-functional tracking from spatial coordinates to lifecycle asset operations:

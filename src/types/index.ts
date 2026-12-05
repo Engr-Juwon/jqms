@@ -303,6 +303,19 @@ export interface Project {
   updatedAt?: number | string;
 }
 
+export interface ProjectStructure {
+  id: string;
+  projectId: string;
+  companyId: string;
+  name: string;
+  description?: string;
+  isDefault?: boolean;
+  migrationVersion?: number;
+  deletionPending?: boolean;
+  createdAt: number | string;
+  updatedAt?: number | string;
+}
+
 // ─── BIM MODULES & GRANULAR TOGGLE SETTINGS ───
 export type BimModuleKey =
   | "2d"
@@ -355,6 +368,8 @@ export interface WorkPackage {
   status?: "ACTIVE" | "COMPLETED" | "ON_HOLD";
   projectId: string;
   companyId: string;
+  structureId?: string;
+  structureName?: string;
   createdAt: number | string;
   updatedAt?: number | string;
 }
@@ -364,6 +379,8 @@ export interface ProjectLevel {
   id: string;
   projectId: string;
   companyId: string;
+  structureId?: string;
+  structureName?: string;
   name: string; // e.g., "Basement 2", "Level 1", "Roof"
   description?: string;
   elevation: number; // in meters (e.g. -6.0, 0.0, 3.5)
@@ -411,6 +428,8 @@ export interface ProjectUnit {
   id: string;
   projectId: string;
   companyId: string;
+  structureId?: string;
+  structureName?: string;
   unitNumber: string; // e.g., "101", "G-05", "OFF-201", "DX-04"
   name: string; // e.g., "Azure Heights 1402", "Oakwood Duplex D-04", "Coral Tower"
   code?: string; // e.g., "T1-L01-101", "DX-BLK3-04"
@@ -445,6 +464,8 @@ export interface Gridline {
   id: string;
   projectId?: string;
   companyId?: string;
+  structureId?: string;
+  structureName?: string;
   axis: "X" | "Y";
   label: string; // e.g. "A", "B", "1", "2"
   order: number;
@@ -518,6 +539,8 @@ export interface StructuralElement {
   id: string;
   projectId: string;
   companyId?: string;
+  structureId?: string;
+  structureName?: string;
   createdBy?: string;
   createdByName?: string;
   createdAt: number | string;
@@ -905,6 +928,8 @@ export interface NonConformanceReport {
   assignedTo?: string;
   assignedToName?: string;
   projectId: string;
+  structureId?: string;
+  structureName?: string;
   projectName?: string;
   projectAddress?: string;
   companyId: string;
@@ -1015,6 +1040,8 @@ export interface SiteInstruction {
 
   // Project & Scope
   projectId: string;
+  structureId?: string;
+  structureName?: string;
   projectName?: string;
   projectAddress?: string;
   companyId: string;
@@ -1154,6 +1181,8 @@ export interface InspectionRequest {
   scheduledDate: string;
   scheduledTime?: string;
   projectId: string;
+  structureId?: string;
+  structureName?: string;
   projectName?: string;
   companyId: string;
   description?: string;
@@ -1239,6 +1268,8 @@ export interface PermitToPour {
   id: string;
   projectId: string;
   companyId: string;
+  structureId?: string;
+  structureName?: string;
   ptpNumber: string; // "PTP-2026-001"
   levelId: string;
   levelName: string;
@@ -1311,6 +1342,7 @@ export interface MaterialDelivery {
   id: string;
   projectId: string;
   companyId: string;
+  structureId?: string;
   materialName?: string;
   deliveryNumber?: string;
   deliveryDate: string;
@@ -1477,6 +1509,8 @@ export interface ConcreteCubeSample {
   sampleId: string; // e.g., "CDL-BS-CUBE-0002"
   inscribedName?: string; // e.g., "S3"
   projectId: string;
+  structureId?: string;
+  structureName?: string;
   projectName?: string;
   companyId: string;
   sampleNumber?: string;
@@ -1820,6 +1854,7 @@ export interface BarCuttingSchedule {
   title: string;
   projectId: string;
   companyId: string;
+  structureId?: string;
   levelId?: string;
   levelName?: string;
   elementIds?: string[];
@@ -2159,6 +2194,7 @@ export interface RequestForInformation {
   id: string;
   rfiNumber: string; // e.g. "RFI-2026-001" or "RFI_4829_03092026"
   projectId: string;
+  structureId?: string;
   projectName?: string;
   companyId: string;
   companyName?: string;
@@ -2280,6 +2316,7 @@ export interface MaterialApprovalRequest {
   id: string;
   marNumber: string; // e.g. "MAR-2026-001" or "MAR_4829_03092026"
   projectId: string;
+  structureId?: string;
   projectName?: string;
   companyId: string;
   companyName?: string;
@@ -2441,6 +2478,8 @@ export interface SiteCommentReport {
   id: string;
   projectId: string;
   companyId: string;
+  structureId?: string;
+  structureName?: string;
   reportNumber: string; // "QC/COM/2026/001" or "QC/COMMENTS/2026/6851"
   title?: string;
   projectName?: string;
@@ -2579,6 +2618,7 @@ export interface WeeklyReport {
   attachedPhotos?: string[];
   photoGalleryUrls?: string[];
   projectId: string;
+  structureId?: string;
   projectName?: string;
   templateId?: string;
   overallQualityCompliance?: number | string;
@@ -2823,6 +2863,7 @@ export interface SitePhoto {
   albumId?: string;
   projectId: string;
   companyId: string;
+  structureId?: string;
   linkedFindingId?: string;
   linkedNcrId?: string;
   beforeAfterPairId?: string;
@@ -2939,6 +2980,7 @@ export interface PlannerEvent {
   id: string;
   projectId: string;
   companyId?: string;
+  structureId?: string;
   title: string;
   description?: string;
   eventType: PlannerEventType;
@@ -3167,6 +3209,7 @@ export interface MaterialInspectionReport {
   id: string;
   mirNumber: string; // e.g. "MIR-2026-001"
   projectId: string;
+  structureId?: string;
   projectName?: string;
   companyId: string;
   companyName?: string;
@@ -3478,6 +3521,7 @@ export interface DailySiteLog {
   id: string;
   logNumber: string; // e.g. "DSL-PRJ-2026-09-16-001"
   projectId: string;
+  structureId?: string;
   projectName?: string;
   projectCode?: string;
   companyId: string;
@@ -3542,6 +3586,7 @@ export interface ITPPlan {
   revision: string; // "Rev 01"
   status: ITPStatus;
   projectId: string;
+  structureId?: string;
   projectName?: string;
   companyId: string;
   companyName?: string;
@@ -3673,6 +3718,7 @@ export interface RoomPunchItem {
   id: string;
   punchNumber: string; // e.g. "PUNCH-T1-L04-402-001"
   projectId: string;
+  structureId?: string;
   projectName?: string;
   companyId: string;
 
@@ -3761,6 +3807,7 @@ export interface TakingOverCertificate {
   id: string;
   tocNumber: string; // e.g. "TOC-2026-001" or "RHC-402"
   projectId: string;
+  structureId?: string;
   projectName?: string;
   companyId: string;
   companyName?: string;
@@ -3883,6 +3930,7 @@ export interface MethodStatement {
   msNumber: string; // e.g. "MS-CIV-001", "RAMS-STR-004"
   title: string;
   projectId: string;
+  structureId?: string;
   projectName?: string;
   companyId: string;
   companyName?: string;

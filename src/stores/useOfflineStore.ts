@@ -84,6 +84,15 @@ async function replayOfflineItem(item: OfflineSyncItem): Promise<void> {
     case "DOCUMENT":
       await dbService.saveDocument(payload);
       return;
+    case "PROJECT_STRUCTURE":
+      await dbService.saveProjectStructure(payload);
+      return;
+    case "PROJECT_STRUCTURE_SETUP":
+      await dbService.ensureProjectStructureSetup(
+        payload.projectId || item.projectId,
+        payload.companyId || item.companyId,
+      );
+      return;
     case "PROJECT_LEVELS":
       if (Array.isArray(payload?.levels) && payload?.projectId) {
         await dbService.saveLevels(payload.projectId, payload.levels, payload.companyId || item.companyId);
@@ -222,6 +231,15 @@ export const useOfflineStore = create<OfflineState>((set, get) => {
 
       const executeSyncPass = async () => {
         const freshQueue = await getQueuedActions().catch(() => []);
+        const syncPriority = (type: OfflineSyncItem["type"]) =>
+          type === "PROJECT_STRUCTURE_SETUP"
+            ? 0
+            : type === "PROJECT_STRUCTURE"
+              ? 1
+              : 2;
+        freshQueue.sort((a, b) => {
+          return syncPriority(a.type) - syncPriority(b.type);
+        });
         if (freshQueue.length === 0) {
           set({ queuedItems: [], isSyncing: false });
           return;

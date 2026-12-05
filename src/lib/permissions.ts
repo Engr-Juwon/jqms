@@ -816,6 +816,10 @@ export function canAccessRoute(
   // Normalize path removing project-id variables: /projects/123/elements -> /project/elements
   const normalized = normalizeAppPath(path);
 
+  if (normalized.startsWith("/project/structures")) {
+    return lvl >= 1;
+  }
+
   // Profile & Personal Settings (Accessible to all logged in users)
   if (
     normalized === "/profile" ||

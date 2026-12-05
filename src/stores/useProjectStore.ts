@@ -4,6 +4,11 @@ import { dbService, resolveEffectiveCompanyId } from "@/lib/db";
 import { isStaffAssignedToProject } from "@/lib/permissions";
 import { useAuthStore, registerLogoutCleanup } from "./useAuthStore";
 import { safeSetLocalStorage, safeRemoveLocalStorage } from "@/lib/idbVault";
+import {
+  ALL_PROJECT_STRUCTURES,
+  getDefaultProjectStructureId,
+  getProjectStructureContext,
+} from "@/lib/projectStructureContext";
 
 interface ProjectState {
   activeProject: Project | null;
@@ -12,6 +17,7 @@ interface ProjectState {
   hasHydrated: boolean;
   setActiveProject: (project: Project | null) => void;
   setCurrentLevel: (levelId: string, levelName?: string) => Promise<void>;
+  setCurrentStructureLevel: (levelId?: string, levelName?: string) => void;
   updateCostRates: (costRates: any) => Promise<void>;
   updateCarbonFactors: (carbonFactors: any) => Promise<void>;
   loadProjects: (
@@ -77,12 +83,41 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       const { activeProject, projects } = get();
       if (!activeProject) return;
 
+      const activeStructureId = getProjectStructureContext(activeProject.id);
+      const defaultStructureId = getDefaultProjectStructureId(activeProject.id);
+      if (activeStructureId === ALL_PROJECT_STRUCTURES) {
+        set({
+          activeProject: {
+            ...activeProject,
+            currentLevelId: undefined,
+            currentLevelName: undefined,
+          },
+        });
+        return;
+      }
+
       const updatedProject: Project = {
         ...activeProject,
         currentLevelId: levelId,
         currentLevelName: levelName || activeProject.currentLevelName,
         updatedAt: new Date().toISOString(),
       };
+
+      if (activeStructureId) {
+        safeSetLocalStorage(
+          `jqms_current_level_${activeProject.id}_${activeStructureId}`,
+          { id: levelId, name: levelName || activeProject.currentLevelName },
+        );
+      }
+
+      if (
+        activeStructureId &&
+        defaultStructureId &&
+        activeStructureId !== defaultStructureId
+      ) {
+        set({ activeProject: updatedProject });
+        return;
+      }
 
       set({
         activeProject: updatedProject,
@@ -97,6 +132,18 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         levelName,
         activeProject.companyId,
       );
+    },
+
+    setCurrentStructureLevel: (levelId, levelName) => {
+      const { activeProject } = get();
+      if (!activeProject) return;
+      set({
+        activeProject: {
+          ...activeProject,
+          currentLevelId: levelId,
+          currentLevelName: levelName,
+        },
+      });
     },
 
     updateCostRates: async (costRates: any) => {

@@ -3,6 +3,7 @@ import {
   collection,
   doc,
   getDocs,
+  getDocsFromServer,
   getDoc,
   setDoc,
   deleteDoc,
@@ -55,6 +56,7 @@ import {
   TakingOverCertificate,
   MethodStatement,
   ProjectUnit,
+  ProjectStructure,
 } from "@/types";
 import {
   getVaultRecord,
@@ -63,10 +65,18 @@ import {
   findInVaultCaches,
   findAllInVaultCaches,
   hydrateVaultFromIDB,
+  getQueuedActionsStrict,
   queueOfflineAction,
   OfflineSyncEntityType,
 } from "./idbVault";
 import { registerLogoutCleanup, useAuthStore } from "@/stores/useAuthStore";
+import {
+  ALL_PROJECT_STRUCTURES,
+  getDefaultProjectStructureId,
+  getProjectStructureContext,
+  getProjectStructureContextName,
+  isProjectStructureReadOnly,
+} from "./projectStructureContext";
 
 export interface AppNotification {
   id: string;
@@ -170,6 +180,71 @@ function scopedCacheKey(
   const comp = companyId || "default";
   const proj = projectId || "global";
   return `jqms_${entity}_${comp}_${proj}`;
+}
+
+function filterProjectStructureRecords<T extends object>(
+  records: T[],
+  projectId: string,
+): T[] {
+  const structureId = getProjectStructureContext(projectId);
+  if (!structureId || structureId === ALL_PROJECT_STRUCTURES) return records;
+  const defaultStructureId = getDefaultProjectStructureId(projectId);
+  return records.filter((record) => {
+    const recordStructureId = (record as { structureId?: string }).structureId;
+    return recordStructureId
+      ? recordStructureId === structureId
+      : structureId === defaultStructureId;
+  });
+}
+
+function isProjectStructureRecordVisible<T extends object>(
+  record: T,
+  projectId?: string,
+): boolean {
+  return !projectId || filterProjectStructureRecords([record], projectId).length > 0;
+}
+
+function scopeProjectStructureWrite<
+  T extends {
+    projectId?: string;
+    structureId?: string;
+    structureName?: string;
+  },
+>(record: T): T {
+  if (!record.projectId) return record;
+  if (isProjectStructureReadOnly(record.projectId)) {
+    throw new Error(
+      "Structure setup is pending. A project administrator must initialize structures before records can be changed.",
+    );
+  }
+  const structureId = getProjectStructureContext(record.projectId);
+  if (!structureId) return record;
+  if (structureId === ALL_PROJECT_STRUCTURES) {
+    throw new Error(
+      "Select a single structure before creating or editing project records.",
+    );
+  }
+  if (record.structureId && record.structureId !== structureId) {
+    throw new Error("This record belongs to a different project structure.");
+  }
+  return {
+    ...record,
+    structureId,
+    structureName: getProjectStructureContextName(record.projectId),
+  };
+}
+
+function assertProjectStructureWritable(projectId?: string): void {
+  if (projectId && isProjectStructureReadOnly(projectId)) {
+    throw new Error(
+      "Structure setup is pending. A project administrator must initialize structures before records can be changed.",
+    );
+  }
+  if (projectId && getProjectStructureContext(projectId) === ALL_PROJECT_STRUCTURES) {
+    throw new Error(
+      "Select a single structure before creating, editing, or deleting project records.",
+    );
+  }
 }
 
 // ─── TRANSIENT NETWORK DETECTOR ─────────────────────────────────────────
@@ -416,7 +491,12 @@ export function sortByNewestFirst<T>(list: T[]): T[] {
 // ─── PERSISTENCE HELPER WITH OFFLINE FALLBACK ───────────────────────────
 
 async function persistRecord<
-  T extends { id: string; projectId?: string; companyId?: string },
+  T extends {
+    id: string;
+    projectId?: string;
+    companyId?: string;
+    structureId?: string;
+  },
 >(
   collectionName: string,
   entityType: OfflineSyncEntityType,
@@ -424,15 +504,16 @@ async function persistRecord<
   cacheKey: string,
   sortFn?: (a: T, b: T) => number,
 ): Promise<void> {
-  const effectiveCompId = resolveEffectiveCompanyId(item.companyId);
+  const scopedItem = scopeProjectStructureWrite(item);
+  const effectiveCompId = resolveEffectiveCompanyId(scopedItem.companyId);
   const targetDoc = cleanForFirestore({
-    ...item,
-    companyId: effectiveCompId || item.companyId || "",
+    ...scopedItem,
+    companyId: effectiveCompId || scopedItem.companyId || "",
   });
 
   const previousCache = getCache<T[]>(cacheKey, []);
   const nextCache = [...previousCache];
-  const idx = nextCache.findIndex((x) => x.id === item.id);
+  const idx = nextCache.findIndex((x) => x.id === scopedItem.id);
   if (idx >= 0) nextCache[idx] = targetDoc;
   else nextCache.unshift(targetDoc);
   if (sortFn) nextCache.sort(sortFn);
@@ -442,7 +523,7 @@ async function persistRecord<
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     await queueOfflineAction({
       type: entityType,
-      projectId: item.projectId || "global",
+      projectId: scopedItem.projectId || "global",
       companyId: effectiveCompId,
       payload: targetDoc,
     });
@@ -461,7 +542,7 @@ async function persistRecord<
       );
       await queueOfflineAction({
         type: entityType,
-        projectId: item.projectId || "global",
+        projectId: scopedItem.projectId || "global",
         companyId: effectiveCompId,
         payload: targetDoc,
       });
@@ -475,6 +556,81 @@ async function persistRecord<
     );
     throw err;
   }
+}
+
+const PROJECT_STRUCTURE_MIGRATION_COLLECTIONS = [
+  "projectLevels",
+  "structuralElements",
+  "gridlines",
+  "workPackages",
+  "projectUnits",
+  "site_comments",
+  "ncrs",
+  "siteInstructions",
+  "dailySiteLogs",
+  "rfis",
+  "submittals",
+  "mirs",
+  "inspections",
+  "permitsToPour",
+  "cubeSamples",
+  "steelTests",
+  "barCuttingSchedules",
+  "materialDeliveries",
+  "sitePhotos",
+  "calendarEvents",
+  "documents",
+  "weeklyReports",
+  "itpPlans",
+  "roomPunchItems",
+  "takingOverCertificates",
+  "methodStatements",
+];
+
+async function migrateProjectRecordsToStructure(
+  projectId: string,
+  companyId: string,
+  structureId: string,
+  structureName: string,
+): Promise<void> {
+  const snapshots = await Promise.all(
+    PROJECT_STRUCTURE_MIGRATION_COLLECTIONS.map((collectionName) =>
+      getDocs(
+        query(
+          collection(firestore, collectionName),
+          where("projectId", "==", projectId),
+          where("companyId", "==", companyId),
+        ),
+      ),
+    ),
+  );
+  const missingStructure = snapshots.flatMap((snapshot, index) =>
+    snapshot.docs
+      .filter((record) => !record.data().structureId)
+      .map((record) => ({
+        collectionName: PROJECT_STRUCTURE_MIGRATION_COLLECTIONS[index],
+        id: record.id,
+      })),
+  );
+  await commitInChunks(missingStructure, (batch, record) => {
+    batch.set(
+      doc(firestore, record.collectionName, record.id),
+      { structureId, structureName, updatedAt: Date.now() },
+      { merge: true },
+    );
+  });
+}
+
+function payloadContainsStructureId(payload: unknown, structureId: string): boolean {
+  if (Array.isArray(payload)) {
+    return payload.some((item) => payloadContainsStructureId(item, structureId));
+  }
+  if (!payload || typeof payload !== "object") return false;
+  const record = payload as Record<string, unknown>;
+  if (record.structureId === structureId) return true;
+  return Object.values(record).some((value) =>
+    payloadContainsStructureId(value, structureId),
+  );
 }
 
 // ─── DBSERVICE IMPLEMENTATION ───────────────────────────────────────────
@@ -814,6 +970,330 @@ export const dbService = {
     }
   },
 
+  async getProjectStructures(
+    projectId: string,
+    companyId?: string,
+  ): Promise<ProjectStructure[]> {
+    const effectiveCompId = resolveEffectiveCompanyId(companyId);
+    if (!projectId || !effectiveCompId) return [];
+    const cacheKey = scopedCacheKey(
+      "project_structures",
+      projectId,
+      effectiveCompId,
+    );
+    try {
+      const snap = await getDocs(
+        query(
+          collection(firestore, "projectStructures"),
+          where("projectId", "==", projectId),
+          where("companyId", "==", effectiveCompId),
+        ),
+      );
+      const structures = snap.docs
+        .map((record) => ({ ...record.data(), id: record.id }) as ProjectStructure)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      setCache(cacheKey, structures);
+      return structures;
+    } catch (error) {
+      console.warn("Firestore getProjectStructures warning, reading local cache:", error);
+      return getCache<ProjectStructure[]>(cacheKey, []);
+    }
+  },
+
+  async saveProjectStructure(
+    structure: ProjectStructure,
+  ): Promise<ProjectStructure> {
+    const effectiveCompId = resolveEffectiveCompanyId(structure.companyId);
+    const name = structure.name.trim();
+    if (!structure.projectId || !effectiveCompId || !name) {
+      throw new Error("A project, company, and structure name are required.");
+    }
+    if (name.length > 120 || (structure.description?.length || 0) > 2000) {
+      throw new Error("Structure names must be at most 120 characters and descriptions at most 2,000.");
+    }
+    const existing = await this.getProjectStructures(
+      structure.projectId,
+      effectiveCompId,
+    );
+    if (
+      existing.some(
+        (item) =>
+          item.id !== structure.id &&
+          item.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase(),
+      )
+    ) {
+      throw new Error("A structure with this name already exists in the project.");
+    }
+    const existingStructure = existing.find((item) => item.id === structure.id);
+    if (existingStructure?.deletionPending) {
+      throw new Error("This structure is currently being deleted.");
+    }
+    const saved: ProjectStructure = cleanForFirestore({
+      ...structure,
+      name,
+      companyId: effectiveCompId,
+      isDefault: structure.isDefault || existingStructure?.isDefault || false,
+      migrationVersion: Math.max(
+        structure.migrationVersion || 0,
+        existingStructure?.migrationVersion || 0,
+      ),
+      updatedAt: Date.now(),
+    });
+    const cacheKey = scopedCacheKey(
+      "project_structures",
+      saved.projectId,
+      effectiveCompId,
+    );
+    const updatedStructures = [
+      ...existing.filter((item) => item.id !== saved.id),
+      saved,
+    ].sort((a, b) => a.name.localeCompare(b.name));
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setCache(cacheKey, updatedStructures);
+      await queueOfflineAction({
+        type: "PROJECT_STRUCTURE",
+        projectId: saved.projectId,
+        companyId: effectiveCompId,
+        payload: saved,
+      });
+      return saved;
+    }
+    await setDoc(doc(firestore, "projectStructures", saved.id), saved, {
+      merge: true,
+    });
+    setCache(cacheKey, updatedStructures);
+    return saved;
+  },
+
+  async deleteProjectStructure(
+    projectId: string,
+    structureId: string,
+    companyId?: string,
+  ): Promise<void> {
+    if (isProjectStructureReadOnly(projectId)) {
+      throw new Error(
+        "Complete project structure setup before deleting a structure.",
+      );
+    }
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      throw new Error("Connect to the internet before deleting a structure.");
+    }
+    const effectiveCompId = resolveEffectiveCompanyId(companyId);
+    if (!projectId || !effectiveCompId || !structureId) {
+      throw new Error("A project, company, and structure are required.");
+    }
+
+    const structureSnapshot = await getDocsFromServer(
+      query(
+        collection(firestore, "projectStructures"),
+        where("projectId", "==", projectId),
+        where("companyId", "==", effectiveCompId),
+      ),
+    );
+    const structures = structureSnapshot.docs.map(
+      (record) => ({ ...record.data(), id: record.id }) as ProjectStructure,
+    );
+    const target = structures.find((structure) => structure.id === structureId);
+    if (!target) {
+      throw new Error("The structure no longer exists in this project.");
+    }
+    if (
+      target.isDefault ||
+      target.id === projectId ||
+      target.name.trim().toLocaleLowerCase() === "main structure"
+    ) {
+      throw new Error("Main Structure is protected and cannot be deleted.");
+    }
+
+    const queuedActions = await getQueuedActionsStrict();
+    const pendingChanges = queuedActions.filter(
+      (item) =>
+        item.projectId === projectId &&
+        item.companyId === effectiveCompId &&
+        payloadContainsStructureId(item.payload, structureId),
+    );
+    if (pendingChanges.length > 0) {
+      throw new Error(
+        `Cannot delete "${target.name}" while ${pendingChanges.length} offline change${pendingChanges.length === 1 ? " is" : "s are"} waiting to sync.`,
+      );
+    }
+
+    const structureRef = doc(firestore, "projectStructures", structureId);
+    let deletionLocked = false;
+    let deleted = false;
+    try {
+      await runTransaction(firestore, async (transaction) => {
+        const freshSnapshot = await transaction.get(structureRef);
+        if (!freshSnapshot.exists()) {
+          throw new Error("The structure no longer exists in this project.");
+        }
+        const freshStructure = freshSnapshot.data() as ProjectStructure;
+        if (
+          freshStructure.projectId !== projectId ||
+          freshStructure.companyId !== effectiveCompId
+        ) {
+          throw new Error("The structure does not belong to this project.");
+        }
+        if (
+          freshStructure.isDefault ||
+          structureId === projectId ||
+          freshStructure.name?.trim().toLocaleLowerCase() === "main structure"
+        ) {
+          throw new Error("Main Structure is protected and cannot be deleted.");
+        }
+        const lastUpdated = Number(freshStructure.updatedAt || 0);
+        const pendingIsRecent =
+          freshStructure.deletionPending &&
+          Date.now() - lastUpdated < 5 * 60 * 1000;
+        if (pendingIsRecent) {
+          throw new Error("Deletion is already in progress for this structure.");
+        }
+        transaction.set(
+          structureRef,
+          { deletionPending: true, updatedAt: Date.now() },
+          { merge: true },
+        );
+      });
+      deletionLocked = true;
+
+      const recordSnapshots = await Promise.all(
+        PROJECT_STRUCTURE_MIGRATION_COLLECTIONS.map((collectionName) =>
+          getDocsFromServer(
+            query(
+              collection(firestore, collectionName),
+              where("projectId", "==", projectId),
+              where("companyId", "==", effectiveCompId),
+            ),
+          ),
+        ),
+      );
+      const recordCount = recordSnapshots.reduce(
+        (total, snapshot) =>
+          total +
+          snapshot.docs.filter(
+            (record) => record.data().structureId === structureId,
+          ).length,
+        0,
+      );
+      if (recordCount > 0) {
+        throw new Error(
+          `Cannot delete "${target.name}" because it contains ${recordCount} record${recordCount === 1 ? "" : "s"}. Move or remove its records first.`,
+        );
+      }
+
+      await deleteDoc(structureRef);
+      deleted = true;
+    } catch (error) {
+      if (deletionLocked && !deleted) {
+        try {
+          await setDoc(
+            structureRef,
+            { deletionPending: false, updatedAt: Date.now() },
+            { merge: true },
+          );
+        } catch (unlockError) {
+          console.error(
+            "Unable to release project structure deletion lock:",
+            unlockError,
+          );
+          throw new Error(
+            "Deletion was not completed and the structure is still locked. Retry structure setup or contact an administrator.",
+          );
+        }
+      }
+      throw error;
+    }
+
+    const cacheKey = scopedCacheKey(
+      "project_structures",
+      projectId,
+      effectiveCompId,
+    );
+    setCache(
+      cacheKey,
+      structures.filter((structure) => structure.id !== structureId),
+    );
+  },
+
+  async createProjectStructure(
+    projectId: string,
+    companyId: string,
+    name: string,
+    description?: string,
+  ): Promise<ProjectStructure> {
+    const now = Date.now();
+    const reference = doc(collection(firestore, "projectStructures"));
+    return this.saveProjectStructure({
+      id: reference.id,
+      projectId,
+      companyId,
+      name,
+      description,
+      isDefault: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+  },
+
+  async ensureProjectStructureSetup(
+    projectId: string,
+    companyId: string,
+  ): Promise<ProjectStructure[]> {
+    let structures = await this.getProjectStructures(projectId, companyId);
+    if (structures.length === 0) {
+      const now = Date.now();
+      structures = [
+        await this.saveProjectStructure({
+          id: projectId,
+          projectId,
+          companyId,
+          name: "Main Structure",
+          isDefault: true,
+          migrationVersion: 0,
+          createdAt: now,
+          updatedAt: now,
+        }),
+      ];
+    }
+
+    let mainStructure =
+      structures.find((structure) => structure.isDefault) ||
+      structures.find(
+        (structure) =>
+          structure.name.trim().toLocaleLowerCase() === "main structure",
+      ) ||
+      structures[0];
+    if (!mainStructure.isDefault) {
+      mainStructure = await this.saveProjectStructure({
+        ...mainStructure,
+        isDefault: true,
+      });
+    }
+    if ((mainStructure.migrationVersion || 0) < 1) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        await queueOfflineAction({
+          type: "PROJECT_STRUCTURE_SETUP",
+          projectId,
+          companyId: resolveEffectiveCompanyId(companyId),
+          payload: { id: projectId, projectId, companyId },
+        });
+      } else {
+        await migrateProjectRecordsToStructure(
+          projectId,
+          resolveEffectiveCompanyId(companyId),
+          mainStructure.id,
+          mainStructure.name,
+        );
+        mainStructure = await this.saveProjectStructure({
+          ...mainStructure,
+          migrationVersion: 1,
+        });
+      }
+    }
+
+    return this.getProjectStructures(projectId, companyId);
+  },
+
   // --- Project Levels ---
   async getLevels(
     projectId: string,
@@ -837,10 +1317,13 @@ export const dbService = {
             (a.elevation ?? 0) - (b.elevation ?? 0),
         );
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getLevels warning, reading local cache:", e);
-      return getCache<ProjectLevel[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<ProjectLevel[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -889,17 +1372,22 @@ export const dbService = {
     }
 
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
+    assertProjectStructureWritable(projectId);
     const cleanedLevels = levels.map((l) =>
-      sanitizeLevelForFirestore({
+      sanitizeLevelForFirestore(scopeProjectStructureWrite({
         ...l,
         projectId,
         companyId: effectiveCompId,
-      }),
+      })),
     );
 
     if (projectId && effectiveCompId) {
       const cacheKey = scopedCacheKey("levels", projectId, effectiveCompId);
-      const sorted = [...cleanedLevels].sort(
+      const merged = new Map(
+        getCache<ProjectLevel[]>(cacheKey, []).map((level) => [level.id, level]),
+      );
+      cleanedLevels.forEach((level) => merged.set(level.id, level));
+      const sorted = Array.from(merged.values()).sort(
         (a, b) =>
           (a.order ?? 0) - (b.order ?? 0) ||
           (a.elevation ?? 0) - (b.elevation ?? 0),
@@ -950,6 +1438,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_levels_", levelId);
     if (projectId && effectiveCompId) {
@@ -982,10 +1471,13 @@ export const dbService = {
         (d) => ({ ...d.data(), id: d.id }) as StructuralElement,
       );
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getElements warning, reading local cache:", e);
-      return getCache<StructuralElement[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<StructuralElement[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -1014,7 +1506,7 @@ export const dbService = {
             (d) => ({ ...d.data(), id: d.id }) as StructuralElement,
           );
           setCache(cacheKey, list);
-          callback(list);
+          callback(filterProjectStructureRecords(list, projectId));
         },
         (err) => {
           console.warn("subscribeElements snapshot listener warning:", err);
@@ -1075,8 +1567,15 @@ export const dbService = {
     }
 
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
+    assertProjectStructureWritable(projectId);
     const cleanedList = elements.map((e) =>
-      cleanForFirestore({ ...e, projectId, companyId: effectiveCompId }),
+      cleanForFirestore(
+        scopeProjectStructureWrite({
+          ...e,
+          projectId,
+          companyId: effectiveCompId,
+        }),
+      ),
     );
 
     if (projectId && effectiveCompId) {
@@ -1130,6 +1629,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_elements_", elementId);
     if (projectId && effectiveCompId) {
@@ -1149,6 +1649,7 @@ export const dbService = {
     projectId: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     const cleanedUpdates = cleanForFirestore(updates);
     const cacheKey = scopedCacheKey("elements", projectId, effectiveCompId);
@@ -1170,6 +1671,7 @@ export const dbService = {
     projectId: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     elementIds.forEach((id) => removeFromAllVaultCaches("jqms_elements_", id));
     const cacheKey = scopedCacheKey("elements", projectId, effectiveCompId);
@@ -1203,10 +1705,13 @@ export const dbService = {
         .map((d) => ({ ...d.data(), id: d.id }) as Gridline)
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getGridlines warning, reading local cache:", e);
-      return getCache<Gridline[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<Gridline[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -1253,13 +1758,20 @@ export const dbService = {
     }
 
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
+    assertProjectStructureWritable(projectId);
     const cleaned = gridlines.map((g) =>
-      cleanForFirestore({ ...g, projectId, companyId: effectiveCompId }),
+      cleanForFirestore(
+        scopeProjectStructureWrite({ ...g, projectId, companyId: effectiveCompId }),
+      ),
     );
 
     if (projectId && effectiveCompId) {
       const cacheKey = scopedCacheKey("gridlines", projectId, effectiveCompId);
-      const sorted = [...cleaned].sort(
+      const merged = new Map(
+        getCache<Gridline[]>(cacheKey, []).map((gridline) => [gridline.id, gridline]),
+      );
+      cleaned.forEach((gridline) => merged.set(gridline.id, gridline));
+      const sorted = Array.from(merged.values()).sort(
         (a, b) => (a.order ?? 0) - (b.order ?? 0),
       );
       setCache(cacheKey, sorted);
@@ -1302,6 +1814,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_gridlines_", gridlineId);
     if (projectId && effectiveCompId) {
@@ -1338,13 +1851,16 @@ export const dbService = {
         (d) => ({ ...d.data(), id: d.id }) as WorkPackage,
       );
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn(
         "Firestore getWorkPackages warning, reading local cache:",
         e,
       );
-      return getCache<WorkPackage[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<WorkPackage[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -1364,6 +1880,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_work_packages_", pkgId);
     if (projectId && effectiveCompId) {
@@ -1403,10 +1920,13 @@ export const dbService = {
           return (a.unitNumber || "").localeCompare(b.unitNumber || "", undefined, { numeric: true });
         });
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getProjectUnits warning, reading local cache:", e);
-      return getCache<ProjectUnit[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<ProjectUnit[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -1435,13 +1955,14 @@ export const dbService = {
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     if (!projectId || !effectiveCompId || units.length === 0) return;
 
+    assertProjectStructureWritable(projectId);
     const cleanedUnits = units.map((u) =>
-      cleanForFirestore({
+      cleanForFirestore(scopeProjectStructureWrite({
         ...u,
         projectId,
         companyId: effectiveCompId,
         updatedAt: Date.now(),
-      }),
+      })),
     );
 
     const cacheKey = scopedCacheKey("project_units", projectId, effectiveCompId);
@@ -1492,6 +2013,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_project_units_", unitId);
     if (projectId && effectiveCompId) {
@@ -1548,13 +2070,16 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn(
         "Firestore getSiteComments warning, reading local cache:",
         e,
       );
-      return getCache<SiteCommentReport[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<SiteCommentReport[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -1577,6 +2102,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_site_comments_", id);
     if (projectId && effectiveCompId) {
@@ -1624,7 +2150,7 @@ export const dbService = {
           );
           const list = sortByNewestFirst(rawList);
           setCache(cacheKey, list);
-          callback(list);
+          callback(filterProjectStructureRecords(list, projectId));
         },
         (err) => {
           console.warn("subscribeSiteComments snapshot listener warning:", err);
@@ -1647,7 +2173,11 @@ export const dbService = {
       const snap = await getDoc(doc(firestore, "ncrs", id));
       if (snap.exists()) {
         const item = { ...snap.data(), id: snap.id } as NonConformanceReport;
-        if (!effectiveCompId || item.companyId === effectiveCompId) return item;
+        if (
+          (!effectiveCompId || item.companyId === effectiveCompId) &&
+          isProjectStructureRecordVisible(item, item.projectId)
+        )
+          return item;
       }
     } catch (e) {
       console.warn("Firestore getNCR error:", e);
@@ -1674,10 +2204,13 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getNCRs warning, reading local cache:", e);
-      return getCache<NonConformanceReport[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<NonConformanceReport[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -1693,6 +2226,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_ncrs_", id);
     if (projectId && effectiveCompId) {
@@ -1731,7 +2265,7 @@ export const dbService = {
           );
           const list = sortByNewestFirst(rawList);
           setCache(cacheKey, list);
-          callback(list);
+          callback(filterProjectStructureRecords(list, projectId));
         },
         (err) => {
           console.warn("subscribeNCRs snapshot listener warning:", err);
@@ -1768,13 +2302,16 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn(
         "Firestore getSiteInstructions warning, reading local cache:",
         e,
       );
-      return getCache<SiteInstruction[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<SiteInstruction[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -1787,7 +2324,11 @@ export const dbService = {
       const snap = await getDoc(doc(firestore, "siteInstructions", id));
       if (snap.exists()) {
         const item = { ...snap.data(), id: snap.id } as SiteInstruction;
-        if (!effectiveCompId || item.companyId === effectiveCompId) return item;
+        if (
+          (!effectiveCompId || item.companyId === effectiveCompId) &&
+          isProjectStructureRecordVisible(item, item.projectId)
+        )
+          return item;
       }
     } catch (e) {
       console.warn("Firestore getSiteInstruction error:", e);
@@ -1816,6 +2357,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_site_instructions_", id);
     if (projectId && effectiveCompId) {
@@ -1857,13 +2399,16 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn(
         "Firestore getDailySiteLogs warning, reading local cache:",
         e,
       );
-      return getCache<DailySiteLog[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<DailySiteLog[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -1876,7 +2421,11 @@ export const dbService = {
       const snap = await getDoc(doc(firestore, "dailySiteLogs", id));
       if (snap.exists()) {
         const item = { ...snap.data(), id: snap.id } as DailySiteLog;
-        if (!effectiveCompId || item.companyId === effectiveCompId) return item;
+        if (
+          (!effectiveCompId || item.companyId === effectiveCompId) &&
+          isProjectStructureRecordVisible(item, item.projectId)
+        )
+          return item;
       }
     } catch (e) {
       console.warn("Firestore getDailySiteLog error:", e);
@@ -1900,6 +2449,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_daily_site_logs_", id);
     if (projectId && effectiveCompId) {
@@ -1937,10 +2487,13 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getRFIs warning, reading local cache:", e);
-      return getCache<RequestForInformation[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<RequestForInformation[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -1956,6 +2509,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_rfis_", id);
     if (projectId && effectiveCompId) {
@@ -1989,10 +2543,13 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getMARs warning, reading local cache:", e);
-      return getCache<MaterialApprovalRequest[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<MaterialApprovalRequest[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -2008,6 +2565,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_mars_", id);
     if (projectId && effectiveCompId) {
@@ -2042,10 +2600,13 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getMIRs warning, reading local cache:", e);
-      return getCache<MaterialInspectionReport[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<MaterialInspectionReport[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -2062,7 +2623,11 @@ export const dbService = {
           ...snap.data(),
           id: snap.id,
         } as MaterialInspectionReport;
-        if (!effectiveCompId || item.companyId === effectiveCompId) return item;
+        if (
+          (!effectiveCompId || item.companyId === effectiveCompId) &&
+          isProjectStructureRecordVisible(item, item.projectId)
+        )
+          return item;
       }
     } catch (e) {
       console.warn("Firestore getMIR warning:", e);
@@ -2082,6 +2647,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_mirs_", id);
     if (projectId && effectiveCompId) {
@@ -2105,7 +2671,11 @@ export const dbService = {
       const snap = await getDoc(doc(firestore, "inspections", id));
       if (snap.exists()) {
         const item = { ...snap.data(), id: snap.id } as InspectionRequest;
-        if (!effectiveCompId || item.companyId === effectiveCompId) return item;
+        if (
+          (!effectiveCompId || item.companyId === effectiveCompId) &&
+          isProjectStructureRecordVisible(item, item.projectId)
+        )
+          return item;
       }
     } catch (e) {
       console.warn("Firestore getInspection error:", e);
@@ -2132,10 +2702,13 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getInspections warning, reading local cache:", e);
-      return getCache<InspectionRequest[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<InspectionRequest[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -2155,6 +2728,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_inspections_", id);
     if (projectId && effectiveCompId) {
@@ -2197,7 +2771,7 @@ export const dbService = {
           );
           const list = sortByNewestFirst(rawList);
           setCache(cacheKey, list);
-          callback(list);
+          callback(filterProjectStructureRecords(list, projectId));
         },
         (err) => {
           console.warn("subscribeInspections snapshot listener warning:", err);
@@ -2230,13 +2804,16 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn(
         "Firestore getPermitsToPour warning, reading local cache:",
         e,
       );
-      return getCache<PermitToPour[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<PermitToPour[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -2259,6 +2836,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_ptps_", id);
     if (projectId && effectiveCompId) {
@@ -2293,10 +2871,13 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getCubeSamples warning, reading local cache:", e);
-      return getCache<ConcreteCubeSample[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<ConcreteCubeSample[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -2310,7 +2891,11 @@ export const dbService = {
       const snap = await getDoc(doc(firestore, "cubeSamples", id));
       if (snap.exists()) {
         const item = { ...snap.data(), id: snap.id } as ConcreteCubeSample;
-        if (!effectiveCompId || item.companyId === effectiveCompId) return item;
+        if (
+          (!effectiveCompId || item.companyId === effectiveCompId) &&
+          isProjectStructureRecordVisible(item, item.projectId)
+        )
+          return item;
       }
     } catch (e) {
       console.warn("Firestore getCubeSample warning:", e);
@@ -2338,6 +2923,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_cubes_", id);
     if (projectId && effectiveCompId) {
@@ -2385,10 +2971,13 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getSteelTests warning, reading local cache:", e);
-      return getCache<SteelRebarTest[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<SteelRebarTest[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -2408,6 +2997,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_steel_", id);
     if (projectId && effectiveCompId) {
@@ -2431,12 +3021,15 @@ export const dbService = {
 
     // If companyId is not resolvable yet, retrieve from vault cache
     if (!effectiveCompId) {
-      return sortByNewestFirst(
+      const cached = sortByNewestFirst(
         findAllInVaultCaches<BarCuttingSchedule>(
           "jqms_bcs_",
           (s) => !cleanProjId || !s.projectId || s.projectId === cleanProjId,
         ),
       );
+      return cleanProjId
+        ? filterProjectStructureRecords(cached, cleanProjId)
+        : cached;
     }
 
     const cacheKey = scopedCacheKey("bcs", cleanProjId || "all", effectiveCompId);
@@ -2458,15 +3051,21 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return cleanProjId
+        ? filterProjectStructureRecords(list, cleanProjId)
+        : list;
     } catch (e) {
       console.warn(
         "Firestore getBarCuttingSchedules warning, reading local cache:",
         e,
       );
       const localList = getCache<BarCuttingSchedule[]>(cacheKey, []);
-      if (localList.length > 0) return localList;
-      return sortByNewestFirst(
+      if (localList.length > 0) {
+        return cleanProjId
+          ? filterProjectStructureRecords(localList, cleanProjId)
+          : localList;
+      }
+      const cached = sortByNewestFirst(
         findAllInVaultCaches<BarCuttingSchedule>(
           "jqms_bcs_",
           (s) =>
@@ -2474,6 +3073,9 @@ export const dbService = {
             (!cleanProjId || !s.projectId || s.projectId === cleanProjId),
         ),
       );
+      return cleanProjId
+        ? filterProjectStructureRecords(cached, cleanProjId)
+        : cached;
     }
   },
 
@@ -2494,7 +3096,10 @@ export const dbService = {
       const snap = await getDoc(doc(firestore, "barCuttingSchedules", id));
       if (snap.exists()) {
         const item = { ...snap.data(), id: snap.id } as BarCuttingSchedule;
-        if (!effectiveCompId || !item.companyId || item.companyId === effectiveCompId) {
+        if (
+          (!effectiveCompId || !item.companyId || item.companyId === effectiveCompId) &&
+          isProjectStructureRecordVisible(item, projectId || item.projectId)
+        ) {
           return item;
         }
       }
@@ -2503,7 +3108,11 @@ export const dbService = {
     }
 
     // 2. Return cached schedule if found in vault
-    if (cachedItem) return cachedItem;
+    if (
+      cachedItem &&
+      isProjectStructureRecordVisible(cachedItem, projectId || cachedItem.projectId)
+    )
+      return cachedItem;
 
     return null;
   },
@@ -2529,6 +3138,7 @@ export const dbService = {
     projectId: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_bcs_", id);
     if (projectId && effectiveCompId) {
@@ -2562,10 +3172,13 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getDeliveries warning, reading local cache:", e);
-      return getCache<MaterialDelivery[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<MaterialDelivery[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -2597,6 +3210,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_deliveries_", id);
     if (projectId && effectiveCompId) {
@@ -2627,10 +3241,13 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getPhotos warning, reading local cache:", e);
-      return getCache<SitePhoto[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<SitePhoto[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -2657,6 +3274,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_photos_", id);
     if (projectId && effectiveCompId) {
@@ -2691,13 +3309,16 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn(
         "Firestore getPlannerEvents warning, reading local cache:",
         e,
       );
-      return getCache<PlannerEvent[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<PlannerEvent[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -2723,6 +3344,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_planner_", id);
     if (projectId && effectiveCompId) {
@@ -2757,10 +3379,13 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn("Firestore getDocuments warning, reading local cache:", e);
-      return getCache<DocumentRecord[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<DocumentRecord[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -2783,6 +3408,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_documents_", id);
     if (projectId && effectiveCompId) {
@@ -3402,13 +4028,16 @@ export const dbService = {
       );
       const list = sortByNewestFirst(rawList);
       setCache(cacheKey, list);
-      return list;
+      return filterProjectStructureRecords(list, projectId);
     } catch (e) {
       console.warn(
         "Firestore getWeeklyReports warning, reading local cache:",
         e,
       );
-      return getCache<WeeklyReport[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<WeeklyReport[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -3420,7 +4049,11 @@ export const dbService = {
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     if (inMemoryWeeklyReports.has(id)) {
       const rep = inMemoryWeeklyReports.get(id)!;
-      if (!effectiveCompId || rep.companyId === effectiveCompId) return rep;
+      if (
+        (!effectiveCompId || rep.companyId === effectiveCompId) &&
+        isProjectStructureRecordVisible(rep, projectId || rep.projectId)
+      )
+        return rep;
     }
 
     try {
@@ -3447,6 +4080,9 @@ export const dbService = {
           }
         }
         if (!effectiveCompId || report.companyId === effectiveCompId) {
+          if (!isProjectStructureRecordVisible(report, projectId || report.projectId)) {
+            return null;
+          }
           inMemoryWeeklyReports.set(report.id, report);
           return report;
         }
@@ -3462,6 +4098,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     inMemoryWeeklyReports.delete(id);
     removeFromAllVaultCaches("jqms_weekly_reports_", id);
@@ -3487,6 +4124,7 @@ export const dbService = {
   },
 
   async saveWeeklyReport(report: WeeklyReport): Promise<void> {
+    assertProjectStructureWritable(report.projectId);
     const effectiveCompId = resolveEffectiveCompanyId(report.companyId);
     if (!effectiveCompId) {
       throw new Error(
@@ -3675,10 +4313,13 @@ export const dbService = {
       );
       const sorted = sortByNewestFirst(rawList);
       setCache(cacheKey, sorted);
-      return sorted;
+      return filterProjectStructureRecords(sorted, projectId);
     } catch (e) {
       console.warn("Firestore getITPPlans warning, reading local cache:", e);
-      return getCache<ITPPlan[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<ITPPlan[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -3691,7 +4332,11 @@ export const dbService = {
       const snap = await getDoc(doc(firestore, "itpPlans", id));
       if (snap.exists()) {
         const item = { ...snap.data(), id: snap.id } as ITPPlan;
-        if (!effectiveCompId || item.companyId === effectiveCompId) return item;
+        if (
+          (!effectiveCompId || item.companyId === effectiveCompId) &&
+          isProjectStructureRecordVisible(item, item.projectId)
+        )
+          return item;
       }
     } catch (e) {
       console.warn("Firestore getITPPlanById warning:", e);
@@ -3715,6 +4360,7 @@ export const dbService = {
     projectId: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     removeFromAllVaultCaches("jqms_itp_plans_", id);
     if (projectId && effectiveCompId) {
@@ -4543,10 +5189,13 @@ export const dbService = {
       );
       const sorted = sortByNewestFirst(list);
       setCache(cacheKey, sorted);
-      return sorted;
+      return filterProjectStructureRecords(sorted, projectId);
     } catch (e) {
       console.warn("Firestore getRoomPunchItems warning, reading cache:", e);
-      return getCache<RoomPunchItem[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<RoomPunchItem[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -4566,6 +5215,7 @@ export const dbService = {
     projectId: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     if (projectId && effectiveCompId) {
       const cacheKey = scopedCacheKey("room_punch", projectId, effectiveCompId);
@@ -4598,13 +5248,16 @@ export const dbService = {
       );
       const sorted = sortByNewestFirst(list);
       setCache(cacheKey, sorted);
-      return sorted;
+      return filterProjectStructureRecords(sorted, projectId);
     } catch (e) {
       console.warn(
         "Firestore getTakingOverCertificates warning, reading cache:",
         e,
       );
-      return getCache<TakingOverCertificate[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<TakingOverCertificate[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -4624,6 +5277,7 @@ export const dbService = {
     projectId?: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     if (projectId && effectiveCompId) {
       const cacheKey = scopedCacheKey("tocs", projectId, effectiveCompId);
@@ -4660,10 +5314,13 @@ export const dbService = {
       );
       const sorted = sortByNewestFirst(list);
       setCache(cacheKey, sorted);
-      return sorted;
+      return filterProjectStructureRecords(sorted, projectId);
     } catch (e) {
       console.warn("Firestore getMethodStatements warning, reading cache:", e);
-      return getCache<MethodStatement[]>(cacheKey, []);
+      return filterProjectStructureRecords(
+        getCache<MethodStatement[]>(cacheKey, []),
+        projectId,
+      );
     }
   },
 
@@ -4688,6 +5345,7 @@ export const dbService = {
     projectId: string,
     companyId?: string,
   ): Promise<void> {
+    assertProjectStructureWritable(projectId);
     const effectiveCompId = resolveEffectiveCompanyId(companyId);
     if (projectId && effectiveCompId) {
       const cacheKey = scopedCacheKey(

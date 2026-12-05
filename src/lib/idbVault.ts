@@ -26,6 +26,8 @@ export type OfflineSyncEntityType =
   | "METHOD_STATEMENT"
   | "PLANNER_EVENT"
   | "DOCUMENT"
+  | "PROJECT_STRUCTURE"
+  | "PROJECT_STRUCTURE_SETUP"
   | "PROJECT_LEVELS"
   | "STRUCTURAL_ELEMENTS"
   | "GRIDLINES"
@@ -684,11 +686,15 @@ export async function queueOfflineAction(
 
 export async function getQueuedActions(): Promise<OfflineSyncItem[]> {
   try {
-    const db = await getDb();
-    return await db.getAll("syncQueue");
+    return await getQueuedActionsStrict();
   } catch {
     return [];
   }
+}
+
+export async function getQueuedActionsStrict(): Promise<OfflineSyncItem[]> {
+  const db = await getDb();
+  return db.getAll("syncQueue");
 }
 
 export async function updateQueuedAction(item: OfflineSyncItem): Promise<void> {

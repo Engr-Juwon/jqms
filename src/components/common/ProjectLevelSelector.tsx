@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { dbService } from '@/lib/db';
 import { ProjectLevel, StructuralElement } from '@/types';
 import { calculateLevelProgressList, EnrichedLevelProgress } from '@/lib/levelCalculations';
+import { isAllStructuresSelected } from '@/lib/projectStructureContext';
 import {
   Layers,
   ChevronDown,
@@ -72,7 +73,12 @@ export const ProjectLevelSelector: React.FC<ProjectLevelSelectorProps> = ({
 
   const enrichedLevels: EnrichedLevelProgress[] = calculateLevelProgressList(levels, elements);
 
-  const currentLevel = enrichedLevels.find(l => l.id === activeProject?.currentLevelId) || enrichedLevels[0];
+  const allStructuresSelected = activeProject
+    ? isAllStructuresSelected(activeProject.id)
+    : false;
+  const currentLevel = allStructuresSelected
+    ? undefined
+    : enrichedLevels.find(l => l.id === activeProject?.currentLevelId) || enrichedLevels[0];
 
   const handleSelectLevel = async (level: EnrichedLevelProgress) => {
     await setCurrentLevel(level.id, level.name);
@@ -86,8 +92,9 @@ export const ProjectLevelSelector: React.FC<ProjectLevelSelectorProps> = ({
       {/* Trigger Button */}
       {variant === 'header' && (
         <button
+          disabled={allStructuresSelected}
           onClick={() => setIsOpen(!isOpen)}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-brand-500/50 text-slate-800 dark:text-slate-200 text-xs font-semibold shadow-sm transition"
+          className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-brand-500/50 text-slate-800 dark:text-slate-200 text-xs font-semibold shadow-sm transition disabled:cursor-not-allowed disabled:opacity-70"
           title="Current Construction Level & Progress"
         >
           <Layers className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400 flex-shrink-0" />

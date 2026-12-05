@@ -318,11 +318,18 @@ export const ElementTable: React.FC<ElementTableProps> = ({
                       </td>
                     )}
                     <td className="px-4 py-3 font-semibold text-slate-900 dark:text-white">
-                      <div className="flex items-center gap-1.5">
-                        <Layers size={13} className="text-brand-600 dark:text-brand-400 shrink-0" />
-                        <span className="truncate max-w-[120px]" title={el.levelName}>
-                          {el.levelName || "Level"}
-                        </span>
+                      <div className="flex flex-col gap-1">
+                        {el.structureName && (
+                          <span className="max-w-[140px] truncate text-[9px] font-bold uppercase tracking-wide text-violet-600 dark:text-violet-400">
+                            {el.structureName}
+                          </span>
+                        )}
+                        <div className="flex items-center gap-1.5">
+                          <Layers size={13} className="text-brand-600 dark:text-brand-400 shrink-0" />
+                          <span className="truncate max-w-[120px]" title={el.levelName}>
+                            {el.levelName || "Level"}
+                          </span>
+                        </div>
                       </div>
                     </td>
                     <td className="px-4 py-3 font-medium text-slate-900 dark:text-white">

@@ -4,6 +4,7 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import { useProjectStore } from "@/stores/useProjectStore";
 import { useUiStore } from "@/stores/useUiStore";
 import { useOnboardingStore } from "@/stores/useOnboardingStore";
+import { ProjectStructureSwitcher } from "./ProjectStructureSwitcher";
 import {
   canAccessRoute,
   isBimEnabledForProject,
@@ -334,6 +335,12 @@ export const Sidebar: React.FC = () => {
             path: "/project/levels",
             icon: Layers,
             description: "Foundation, basement & floor-by-floor management",
+          },
+          {
+            label: "Manage Structures",
+            path: "/project/structures",
+            icon: Layers,
+            description: "View, rename, and manage this project's structures",
           },
           {
             label: "Units Directory (550 Units)",
@@ -935,6 +942,7 @@ export const Sidebar: React.FC = () => {
             <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition shrink-0" />
           </NavLink>
         </div>
+        <ProjectStructureSwitcher />
 
         {/* Real-time Sub-Item Search Bar */}
         <div className="px-3 pt-3 pb-1 shrink-0">
